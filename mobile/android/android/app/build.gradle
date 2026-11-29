@@ -21,8 +21,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            // Present only in the manual release workflow. Never check a keystore into git.
+            def keystorePath = System.getenv('PLANNING_ANDROID_KEYSTORE_FILE')
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('PLANNING_ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PLANNING_ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('PLANNING_ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv('PLANNING_ANDROID_KEYSTORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

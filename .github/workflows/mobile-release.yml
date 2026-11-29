@@ -1,0 +1,242 @@
+name: Mobile Release Artifacts
+
+# Manual preparation for the release manager. Produces signed AAB/IPA artifacts;
+# it does not contact Play Console or upload to App Store Connect.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Signed artifact to build
+        type: choice
+        options: [android, ios, both]
+        required: true
+      version_name:
+        description: Store version, for example 4.3.0
+        type: string
+        required: true
+      build_number:
+        description: New, never previously uploaded positive store build number
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+  actions: read
+
+concurrency:
+  group: planning-mobile-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+      number: ${{ steps.validate.outputs.number }}
+    steps:
+      - name: Validate version and require unsigned build for this commit
+        id: validate
+        shell: bash
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo '::error::version_name must be major.minor.patch'; exit 1; }
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo '::error::build_number must be a positive integer'; exit 1; }
+          (( BUILD_NUMBER <= 2100000000 )) || { echo '::error::build_number exceeds Android versionCode range'; exit 1; }
+          count=$(gh run list --workflow mobile-build.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq length)
+          [[ "$count" != 0 ]] || { echo "::error::Run mobile-build.yml successfully for $GITHUB_SHA before preparing a signed release"; exit 1; }
+          echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+
+  android:
+    if: inputs.platform == 'android' || inputs.platform == 'both'
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require Android signing credentials
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for key in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [[ -n "${!key}" ]] || { echo "::error::Missing production secret for $key"; exit 1; }
+          done
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@companionintelligence'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install and build web app
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pnpm install --frozen-lockfile --filter client...
+          pnpm --filter client build:mobile
+      - name: Sync Android shell
+        working-directory: mobile/android
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec cap sync android
+      - name: Build signed Play bundle
+        working-directory: mobile/android/android
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PLANNING_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PLANNING_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PLANNING_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_NAME: ${{ needs.preflight.outputs.version }}
+          BUILD_NUMBER: ${{ needs.preflight.outputs.number }}
+        run: |
+          set -euo pipefail
+          export PLANNING_ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/planning-upload.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$PLANNING_ANDROID_KEYSTORE_FILE"
+          chmod 600 "$PLANNING_ANDROID_KEYSTORE_FILE"
+          ./gradlew bundleRelease -PappVersionCode="$BUILD_NUMBER" -PappVersionName="$VERSION_NAME"
+          BUNDLE=app/build/outputs/bundle/release/app-release.aab
+          test -s "$BUNDLE"
+          unzip -l "$BUNDLE" > "$RUNNER_TEMP/aab-contents.txt"
+          grep -q 'base/assets/public/index.html' "$RUNNER_TEMP/aab-contents.txt"
+          jarsigner -verify "$BUNDLE" >/dev/null
+          ( cd app/build/outputs/bundle/release && sha256sum app-release.aab ) > "$RUNNER_TEMP/android-SHA256SUMS"
+          rm -f "$PLANNING_ANDROID_KEYSTORE_FILE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: companion-planning-android-signed-aab
+          path: mobile/android/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: companion-planning-android-sha256
+          path: ${{ runner.temp }}/android-SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    if: inputs.platform == 'ios' || inputs.platform == 'both'
+    needs: preflight
+    runs-on: macos-26
+    environment: production
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require iOS signing credentials
+        shell: bash
+        env:
+          CERT_B64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for key in CERT_B64 CERT_PASSWORD PROFILE_B64 TEAM_ID; do
+            [[ -n "${!key}" ]] || { echo "::error::Missing production secret for $key"; exit 1; }
+          done
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@companionintelligence'
+      - name: Install and build web app
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pnpm install --frozen-lockfile --filter client...
+          pnpm --filter client build:mobile
+      - name: Sync iOS shell
+        working-directory: mobile/ios
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec cap sync ios
+      - name: Install certificate and profile
+        shell: bash
+        env:
+          CERT_B64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/planning-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          printf '%s' "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/planning-dist.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security import "$RUNNER_TEMP/planning-dist.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychain -d user -s "$KEYCHAIN" login.keychain-db
+          rm -f "$RUNNER_TEMP/planning-dist.p12"
+          PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+          MODERN_PROFILE_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$PROFILE_DIR" "$MODERN_PROFILE_DIR"
+          printf '%s' "$PROFILE_B64" | base64 --decode > "$PROFILE_DIR/planning.mobileprovision"
+          cp "$PROFILE_DIR/planning.mobileprovision" "$MODERN_PROFILE_DIR/planning.mobileprovision"
+          PROFILE_UUID=$(security cms -D -i "$PROFILE_DIR/planning.mobileprovision" | plutil -extract UUID raw -o - -)
+          echo "PROFILE_UUID=$PROFILE_UUID" >> "$GITHUB_ENV"
+      - name: Archive and export signed IPA
+        working-directory: mobile/ios/ios/App
+        shell: bash
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          VERSION_NAME: ${{ needs.preflight.outputs.version }}
+          BUILD_NUMBER: ${{ needs.preflight.outputs.number }}
+        run: |
+          set -euo pipefail
+          xcodebuild archive -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Planning.xcarchive" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' \
+            DEVELOPMENT_TEAM="$TEAM_ID" PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" \
+            MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+          test -s "$RUNNER_TEMP/Planning.xcarchive/Products/Applications/App.app/public/index.html"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key><dict>
+              <key>com.companionintelligence.planning</key><string>${PROFILE_UUID}</string>
+            </dict>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Planning.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export"
+          test -s "$RUNNER_TEMP/export/App.ipa" || test -n "$(find "$RUNNER_TEMP/export" -name '*.ipa' -size +0c -print -quit)"
+          ( cd "$RUNNER_TEMP/export" && shasum -a 256 ./*.ipa ) > "$RUNNER_TEMP/ios-SHA256SUMS"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: companion-planning-ios-signed-ipa
+          path: ${{ runner.temp }}/export/*.ipa
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: companion-planning-ios-sha256
+          path: ${{ runner.temp }}/ios-SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove temporary signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/planning-signing.keychain-db" || true

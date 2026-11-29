@@ -2586,19 +2586,25 @@ both on clean runners and uploads a debug APK and a zipped Simulator `.app` as a
 workflow here it is `workflow_dispatch` only (`gh workflow run mobile-build.yml --ref <branch>`), and
 it is independent of the Docker publish workflow and release tags.
 
+The manual [mobile release artifact workflow](.github/workflows/mobile-release.yml) builds a signed
+Android AAB and/or iOS IPA after the unsigned build passes for the same commit. It requires signing
+secrets in the protected `production` environment and uploads artifacts for the release manager;
+it does not submit to either store. See the [release manager handoff](docs/mobile-store/RELEASE-MANAGER.md).
+
 ### What a store submission would still need
 
 The artifacts above are for development and QA: the APK is signed with Gradle's throwaway debug key
 and the Simulator `.app` is unsigned. Nothing here is store-ready.
 
 - **Accounts and signing.** An Apple Developer Program membership (register the bundle id; a
-  distribution certificate and provisioning profile; set the team in the Xcode project) and a Google
+  distribution certificate and provisioning profile; provide the Team ID to the release workflow) and a Google
   Play Console developer account. Android needs an upload keystore and a signed AAB
-  (`bundleRelease`); the Gradle project has no release signing configured, and `versionCode` /
+  (`bundleRelease`); the Gradle project reads release signing credentials from the release workflow's
+  environment, and `versionCode` /
   `versionName` default to the placeholders `1` / `1.0`; set them per build with `-PappVersionCode=<n>`
   and `-PappVersionName=<name>`. The iOS `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` are set per
-  build with `xcodebuild MARKETING_VERSION=<name> CURRENT_PROJECT_VERSION=<n>`. Release lanes in CI need
-  the signing secrets and must pass those values.
+  build with `xcodebuild MARKETING_VERSION=<name> CURRENT_PROJECT_VERSION=<n>`. The manual release
+  artifact workflow supplies both values and refuses to run without the signing secrets.
 - **Artwork and listings.** The app icon and launch screen were replaced in companionintelligence/CI-Planning#644 and
   companionintelligence/CI-Planning#651. Both stores still need screenshots, descriptions, a support
   URL, a **privacy policy URL**, content ratings, and the privacy disclosures (Apple's App Privacy
