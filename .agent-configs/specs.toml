@@ -1,0 +1,25 @@
+#:schema https://raw.githubusercontent.com/companionintelligence/CI-Agent-Sync/main/integrations/verification/specs.schema.json
+version = 1
+repo = "CI-Planning"
+
+[[spec]]
+id = "elapsed-duration-invariants"
+title = "Time durations: UTC instant deltas remain non-negative across reversed or DST boundaries"
+kind = "invariant"
+tool = "other"
+status = "checked"
+gate = "advisory"
+artefacts = [
+  "spec/plans/index.md",
+  "server/src/lib/duration.ts",
+  "tests/planSpec.node.test.ts",
+]
+covers = [
+  "server/src/lib/duration.ts",
+  "server/src/lib/dates.ts",
+]
+docs = ["ARCHITECTURE.md"]
+requires = ["node"]
+check = ["node", "--experimental-strip-types", "--test", "tests/planSpec.node.test.ts"]
+target = "W10"
+notes = "Literate Quint model in spec/plans/index.md plus executable Node tests over server/src/lib/duration.ts."

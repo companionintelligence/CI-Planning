@@ -1,0 +1,10 @@
+{
+  "mode": "typescript",
+  "spec": {
+    "dir": "spec",
+    "exclude": ["dafny", "lemmascript", "vibelang"],
+    "owners": {
+      "plans": "server"
+    }
+  }
+}
