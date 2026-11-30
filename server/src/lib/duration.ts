@@ -6,5 +6,9 @@
  * (a 23-hour civil day still has 60 real minutes per hour). Clamped at 0 so a
  * reversed pair can't yield a negative.
  */
-export const elapsedMinutes = (startISO: string, endISO: string): number =>
-  Math.max(0, Math.round((Date.parse(endISO) - Date.parse(startISO)) / 60_000));
+export const elapsedMinutes = (startISO: string, endISO: string): number => {
+  const startMs = Date.parse(startISO);
+  const endMs = Date.parse(endISO);
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return 0;
+  return Math.max(0, Math.round((endMs - startMs) / 60_000));
+};
