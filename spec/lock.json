@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "specs": {
+    "spec/index.md": {
+      "@document": "432bc441665295d4c665e9699704184b607dbb7be193a2df5ee1323c71f4e450"
+    },
+    "spec/plans/index.md": {
+      "@document": "07a112d882c9ecd6f0046e595edc0ac79227bdaa98fe47b71dbc4e7e3af6b092",
+      "## Story: Monotonic non-negative elapsed duration": "2f4b459729a6c69037e96150896ed6b54e4902713b6fac2d65ee3900d1061d4b",
+      "Story: Monotonic non-negative elapsed duration / Elapsed minutes clamp at zero and measure UTC delta": {
+        "prose": "52311ac4214df1711eb27dbb888b9b54a96d8406c7446abe9d4fe91906c05842",
+        "quint": "335fecb13a36cfa4825f3e7e71af4218b40678ab9c5cb1e4ca402d0d5cb253dc"
+      }
+    }
+  },
+  "contracts": {},
+  "unproved": {}
+}
