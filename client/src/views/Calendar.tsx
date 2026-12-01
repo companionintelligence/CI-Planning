@@ -393,7 +393,7 @@ export function Calendar() {
             type="button"
             onClick={() => setOverlayColorful((c) => !c)}
             class="btn-ghost text-xs gap-1.5 self-start"
-            classList={{ 'text-accent-light': overlayColorful() }}
+            classList={{ 'text-accent-ink': overlayColorful() }}
             title="Toggle brand vs per-tag chip colours"
           >
             <Palette size={13} /> {overlayColorful() ? 'Colourful' : 'Brand'} chips
@@ -493,7 +493,7 @@ export function Calendar() {
             aria-pressed={calendarEventsOnly()}
             onClick={() => setCalendarEventsOnly((v) => !v)}
             class="btn-ghost text-xs gap-1"
-            classList={{ 'text-accent-light': calendarEventsOnly() }}
+            classList={{ 'text-accent-ink': calendarEventsOnly() }}
             title={calendarEventsOnly() ? 'Show all blocks' : 'Show events only'}
           >
             <Show when={calendarEventsOnly()} fallback={<CalendarCheck size={13} />}><CalendarClock size={13} /></Show>
@@ -502,7 +502,7 @@ export function Calendar() {
           <button
             onClick={() => setShowFilters((s) => !s)}
             class="btn-ghost text-xs gap-1"
-            classList={{ 'text-accent-light': activeFilters() > 0 }}
+            classList={{ 'text-accent-ink': activeFilters() > 0 }}
             aria-label="Overlays"
             title="Toggle the overlay filters"
           >

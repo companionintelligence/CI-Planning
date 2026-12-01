@@ -128,7 +128,7 @@
 .ui-date-picker__pill-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-date-picker__prefix { flex-shrink: 0; }
 .ui-date-picker__pill-trigger svg { flex: none; color: var(--muted-foreground); }
-.ui-date-picker__pill-trigger.text-accent-hi svg { color: var(--accent-hi); }
+.ui-date-picker__pill-trigger.text-accent-ink svg { color: var(--brand-accent-ink); }
 .ui-date-picker__pill-clear { right: 0.35rem; }
 
 .ui-time-picker__controls { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 0.5rem; }

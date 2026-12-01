@@ -599,6 +599,7 @@ function PlannerChip(props: { placed: Placed; day: string; nowISO: () => string;
           classList={{ 'bg-card border-muted-foreground': !completed(), 'border-transparent': completed() }}
           style={completed() ? { background: color() } : {}}
           title={completed() ? 'Mark not done' : 'Mark done'}
+          aria-label={completed() ? `Mark ${task()?.title ?? b().title} not done` : `Mark ${task()?.title ?? b().title} done`}
           onPointerDown={(ev) => ev.stopPropagation()}
           onClick={(ev) => { ev.stopPropagation(); void setDone(!completed()); }}
         >

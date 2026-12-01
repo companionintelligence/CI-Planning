@@ -96,7 +96,7 @@ function DailyCompletion(props: { days: number }) {
                       <div role="img" class="min-w-0 rounded border border-border/70 px-1 py-1.5 text-center" title={label} aria-label={label}>
                         <div class="flex justify-center gap-px" aria-hidden="true">
                           <For each={STAR_PARTS}>{(part) =>
-                            <Star size={9} class={day[part.key] ? 'fill-star-gold text-star-gold' : 'text-muted-foreground/40'} />
+                            <Star size={9} class={day[part.key] ? 'fill-star-gold text-star-gold' : 'text-muted-foreground'} />
                           }</For>
                         </div>
                         <div class="mt-1 text-[9px] leading-tight text-muted-foreground truncate">{day.date.slice(5)}</div>
@@ -372,7 +372,7 @@ export function BalanceMetrics() {
                 <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-16" role="img" aria-label="Estimate bias over time">
                   {/* the 1.0 "perfect estimate" reference line */}
                   <line x1="0" y1={y(1)} x2="100" y2={y(1)} stroke="currentColor" class="text-muted-foreground" stroke-width="0.5" stroke-dasharray="2 2" />
-                  <path d={d} fill="none" stroke="currentColor" class="text-accent" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                  <path d={d} fill="none" stroke="currentColor" class="text-accent-ink" stroke-width="1.5" vector-effect="non-scaling-stroke" />
                 </svg>
               );
             })()}

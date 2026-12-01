@@ -569,7 +569,7 @@ function SomedayTaskRow(props: { item: Block; defaultMinutes: number }) {
           <span class="inline-flex items-center gap-1"><Clock3 size={11} /> {estimateLabel()}</span>
           <For each={tagNames()}>{(name) => <span class="text-primary">#{name}</span>}</For>
         </span>
-        <Show when={props.item.note}>{(note) => <span class="block truncate text-[11px] text-muted-foreground/80">{note()}</span>}</Show>
+        <Show when={props.item.note}>{(note) => <span class="block truncate text-[11px] text-muted-foreground">{note()}</span>}</Show>
       </button>
       <button type="button" class="btn-icon flex-shrink-0" onClick={openEdit} title="Edit Someday Task" aria-label={`Edit ${props.item.title}`}>
         <Pencil size={13} />

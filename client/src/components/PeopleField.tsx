@@ -196,7 +196,7 @@ export function PeopleField(props: {
           </span>
           <For each={props.value}>
             {(person) => (
-              <span class="text-xs px-2.5 py-1 rounded-sm border border-border text-muted-foreground/70 italic">
+              <span class="text-xs px-2.5 py-1 rounded-sm border border-border text-muted-foreground italic">
                 {person.display_name}
               </span>
             )}

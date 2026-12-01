@@ -89,7 +89,7 @@ export default {
           6: 'var(--ci-6)', 7: 'var(--ci-7)', 8: 'var(--ci-8)', 9: 'var(--ci-9)', 10: 'var(--ci-10)', 11: 'var(--ci-11)',
         },
         // Brand accent utilities follow the selected colorway.
-        accent: { DEFAULT: 'var(--brand-accent)', hi: 'var(--brand-accent-hi)', light: 'var(--brand-accent-light)', glow: 'var(--brand-accent-glow)' },
+        accent: { DEFAULT: 'var(--brand-accent)', ink: 'var(--brand-accent-ink)', hi: 'var(--brand-accent-hi)', light: 'var(--brand-accent-light)', glow: 'var(--brand-accent-glow)' },
       },
       keyframes: {
         slideDown: {

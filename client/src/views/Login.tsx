@@ -318,7 +318,7 @@ export function Login() {
               <button type="button" class="text-foreground underline underline-offset-2 hover:text-primary transition-colors" onClick={startPortalLogin}>Create one with Companion Portal</button>
             </Show>
           </p>
-          <p class="text-center text-[11px] text-muted-foreground/80 mt-1">
+          <p class="text-center text-[11px] text-muted-foreground mt-1">
             On a Hub, your Portal account also needs to be a member of the Hub's organization first — ask its owner for an invitation.
           </p>
         </Show>

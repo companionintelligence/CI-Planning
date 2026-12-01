@@ -623,7 +623,7 @@ export function CalendarGrid(props: Props) {
               </button>
               <Show when={props.notedDays?.().has(day)}>
                 <button
-                  class="text-slate-400 hover:text-accent-light transition-colors mt-0.5"
+                  class="text-slate-400 hover:text-accent-ink transition-colors mt-0.5"
                   title="This day has a note"
                   onClick={() => props.onOpenNote?.(day)}
                 >
@@ -813,7 +813,7 @@ export function CalendarGrid(props: Props) {
                     </Show>
                     <Show when={props.notedDays?.().has(day)}>
                       <button
-                        class="text-slate-400 hover:text-accent-light transition-colors"
+                        class="text-slate-400 hover:text-accent-ink transition-colors"
                         title="This day has a note"
                         onClick={(e) => { e.stopPropagation(); props.onOpenNote?.(day); }}
                       >

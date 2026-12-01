@@ -416,6 +416,7 @@ export function Focus() {
         class="w-[16px] h-[16px] rounded-sm border flex-shrink-0 flex items-center justify-center transition-colors"
         style={props.entry.done ? { background: dotColor(props.entry), 'border-color': dotColor(props.entry) } : { 'border-color': dotColor(props.entry) }}
         title={props.entry.taskId ? (props.entry.done ? 'Mark open' : 'Mark done') : undefined}
+        aria-label={props.entry.taskId ? (props.entry.done ? `Mark ${props.entry.title} open` : `Mark ${props.entry.title} done`) : undefined}
       >
         <Show when={props.entry.done}><Check size={10} class="text-white" /></Show>
       </button>
@@ -427,14 +428,14 @@ export function Focus() {
         {props.entry.title}
       </span>
       <Show when={isNow(props.entry)}>
-        <span class="text-[10px] font-semibold uppercase tracking-wider text-accent-hi flex-shrink-0">now</span>
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-accent-ink flex-shrink-0">now</span>
       </Show>
       {/* Start any task, now — anchors a "now" block + opens the Time-Sense timer. */}
       <Show when={props.entry.taskId && !props.entry.done}>
         <button
           onClick={() => startTask(props.entry)}
           disabled={starting() === props.entry.key}
-          class="flex items-center gap-1 h-7 px-2.5 rounded-lg bg-accent-hi/15 text-accent-hi text-[11px] font-semibold hover:bg-accent-hi/25 transition-colors flex-shrink-0 disabled:opacity-60"
+          class="flex items-center gap-1 h-7 px-2.5 rounded-lg bg-accent-hi/15 text-accent-ink text-[11px] font-semibold hover:bg-accent-hi/25 transition-colors flex-shrink-0 disabled:opacity-60"
           title={isNow(props.entry) ? 'Enter the focus timer' : 'Start now — begin a focus timer for this task'}
         >
           <Play size={11} /> {isNow(props.entry) ? 'Focus' : 'Start'}
@@ -465,7 +466,7 @@ export function Focus() {
       </Show>
       {/* Date selection changes the tasks, blocks, and note in this view. */}
       <PageHeader
-        title={<><Crosshair size={18} class="text-accent-hi" /> Focus</>}
+        title={<><Crosshair size={18} class="text-accent-ink" /> Focus</>}
         sub={new Date(`${viewDay()}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
       />
       {/* Inline day-note editor + display (the Today idiom — no modal). */}
@@ -499,7 +500,7 @@ export function Focus() {
               'task-approval-outline': taskNeedsApproval(b().task_id ? taskOf(b().task_id!) : undefined),
             }}
           >
-            <div class="text-[10px] font-semibold uppercase tracking-[0.15em] text-accent-hi mb-1.5">Focus now</div>
+            <div class="text-[10px] font-semibold uppercase tracking-[0.15em] text-accent-ink mb-1.5">Focus now</div>
             <div class="flex items-center gap-3">
               <div class="flex-1 min-w-0">
                 <div class="text-base font-semibold text-foreground truncate">
@@ -517,7 +518,7 @@ export function Focus() {
               <button
                 onClick={() => restartHeroNow(b())}
                 disabled={starting() === b().id}
-                class="flex items-center gap-1 h-9 px-3 rounded-sm border border-accent-hi/50 text-accent-hi text-[13px] font-semibold hover:bg-accent-hi/10 transition-colors flex-shrink-0 disabled:opacity-60"
+                class="flex items-center gap-1 h-9 px-3 rounded-sm border border-accent-hi/50 text-accent-ink text-[13px] font-semibold hover:bg-accent-hi/10 transition-colors flex-shrink-0 disabled:opacity-60"
                 title="Start fresh from now — reset the timer to a full estimate"
               >
                 <RotateCcw size={13} /> Start

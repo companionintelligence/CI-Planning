@@ -223,7 +223,7 @@ export function TrialityBanner() {
                     </Show>
                     <span class="truncate max-w-[180px]">{p.title}</span>
                     <Show when={p.motivation && MOTIVATION_GLYPH[p.motivation]}>
-                      <span class="text-accent-hi" title={MOTIVATION_GLYPH[p.motivation!].title} aria-label={MOTIVATION_GLYPH[p.motivation!].title}>
+                      <span class="text-accent-ink" title={MOTIVATION_GLYPH[p.motivation!].title} aria-label={MOTIVATION_GLYPH[p.motivation!].title}>
                         {MOTIVATION_GLYPH[p.motivation!].glyph}
                       </span>
                     </Show>
@@ -258,7 +258,7 @@ export function TrialityBanner() {
                     </Show>
                     <Show when={p.action_kind === 'task' || p.action_kind === 'flight'}>
                       <button
-                        class="text-accent-hi hover:underline"
+                        class="text-accent-ink hover:underline"
                         onClick={(e) => { e.stopPropagation(); openPick(p); }}
                       >
                         open
@@ -266,7 +266,7 @@ export function TrialityBanner() {
                     </Show>
                     <Show when={p.action_kind === 'task'}>
                       <button
-                        class="text-accent-hi hover:underline"
+                        class="text-accent-ink hover:underline"
                         onClick={(e) => { e.stopPropagation(); void stagePick(p); }}
                       >
                         stage
@@ -298,7 +298,7 @@ export function TrialityBanner() {
                       <div class="mt-0.5 ml-2 text-[10px] text-muted-foreground" data-testid="triality-rationale">
                         <span
                           class="mr-1 rounded px-1 text-[8px] tracking-[0.1em] uppercase border border-border"
-                          classList={{ 'text-accent-hi': p.rationale_source === 'ai' }}
+                          classList={{ 'text-accent-ink': p.rationale_source === 'ai' }}
                           title={p.rationale_source === 'ai' ? 'written by the local model' : 'deterministic explanation'}
                         >
                           {p.rationale_source === 'ai' ? 'AI' : 'template'}

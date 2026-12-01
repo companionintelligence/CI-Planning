@@ -65,7 +65,7 @@ export function DateField(props: {
   const ymd = () => (props.value ? props.value.slice(0, 10) : '');
   const labelClass = () =>
     props.overdue ? 'text-destructive'
-    : props.highlight ? 'text-accent-hi font-medium'
+    : props.highlight ? 'text-accent-ink font-medium'
     : 'text-muted-foreground';
   return (
     <DatePicker
@@ -417,7 +417,7 @@ export function TaskCard(props: Props) {
       <div class="relative overflow-hidden">
         <Show when={canSwipe()}>
           <div
-            class="absolute inset-y-0 left-0 flex items-center px-4 text-xs text-accent-hi gap-1"
+            class="absolute inset-y-0 left-0 flex items-center px-4 text-xs text-accent-ink gap-1"
             classList={{ 'opacity-0': inFlightPlan() }}
             aria-hidden="true"
           ><Rocket size={15} /> Flight Plan</div>
@@ -473,7 +473,7 @@ export function TaskCard(props: Props) {
         {/* Row A — merged direction-icon / done toggle · title · habit/instance markers ·
             estimate (swaps to edit / delete / skip on hover). */}
         <div class="flex items-start gap-2">
-          <button type="button" class="btn-icon flex-shrink-0" aria-label={expanded() ? 'Collapse task' : 'Expand task'} aria-expanded={expanded()} onClick={() => setExpanded((value) => !value)}>
+          <button type="button" class="btn-icon flex-shrink-0" aria-label={expanded() ? `Collapse task: ${props.task.title}` : `Expand task: ${props.task.title}`} aria-expanded={expanded()} onClick={() => setExpanded((value) => !value)}>
             <Show when={expanded()} fallback={<ChevronRight size={14} />}><ChevronDown size={14} /></Show>
           </button>
           <div class="flex-shrink-0 flex justify-center">
@@ -496,6 +496,9 @@ export function TaskCard(props: Props) {
                 title={props.task.status === 'done' ? 'Mark open'
                   : props.task.status === 'cancelled' || props.task.status === 'archived' ? 'Restore to open'
                   : 'Mark done'}
+                aria-label={props.task.status === 'done' ? `Mark ${props.task.title} open`
+                  : props.task.status === 'cancelled' || props.task.status === 'archived' ? `Restore ${props.task.title} to open`
+                  : `Mark ${props.task.title} done`}
                 aria-pressed={props.task.status === 'done'}
               >
                 <Show
@@ -618,7 +621,7 @@ export function TaskCard(props: Props) {
             <For each={props.task.categories ?? []}>
               {(c) => (
                 <span
-                  class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-sm border border-border/60 text-muted-foreground/80 capitalize"
+                  class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-sm border border-border/60 text-muted-foreground capitalize"
                   title="category"
                 >
                   <span class="w-1.5 h-1.5 rounded-circle flex-shrink-0" style={{ 'background-color': categoryDotColor(c) }} />
@@ -633,7 +636,7 @@ export function TaskCard(props: Props) {
             <For each={(props.task.responsible ?? []).slice(0, 3)}>
               {(person) => (
                 <span
-                  class="inline-flex items-center justify-center w-4 h-4 rounded-circle border border-border/60 text-[9px] font-semibold text-muted-foreground/90"
+                  class="inline-flex items-center justify-center w-4 h-4 rounded-circle border border-border/60 text-[9px] font-semibold text-muted-foreground"
                   title={`Responsible: ${(props.task.responsible ?? []).map((p) => p.display_name).join(', ')}`}
                 >
                   {initialsOf(person.display_name)}
@@ -641,7 +644,7 @@ export function TaskCard(props: Props) {
               )}
             </For>
             <Show when={(props.task.responsible?.length ?? 0) > 3}>
-              <span class="text-[10px] text-muted-foreground/80 self-center">
+              <span class="text-[10px] text-muted-foreground self-center">
                 +{(props.task.responsible?.length ?? 0) - 3}
               </span>
             </Show>
@@ -687,7 +690,7 @@ export function TaskCard(props: Props) {
           <Show when={subtaskCount() > 0}>
             <button
               onClick={toggleSubs}
-              class="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[10px] font-semibold text-accent-hi bg-accent-hi/10 hover:bg-accent-hi/20 transition-colors flex-shrink-0"
+              class="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[10px] font-semibold text-accent-ink bg-accent-hi/10 hover:bg-accent-hi/20 transition-colors flex-shrink-0"
               title={`${subtaskCount()} subtask${subtaskCount() === 1 ? '' : 's'}`}
             >
               <Show when={showSubs()} fallback={<ChevronRight size={11} />}><ChevronDown size={11} /></Show>
@@ -710,10 +713,13 @@ export function TaskCard(props: Props) {
                 onClick={() => { setRoutineMenu(false); setObjectiveMenu((v) => !v); }}
                 class="flex items-center justify-center h-8 w-8 rounded-lg border transition-colors"
                 classList={{
-                  'text-accent-hi border-accent-hi/50 bg-accent-hi/10': inObjective(),
-                  'text-muted-foreground/50 border-border hover:text-foreground': !inObjective(),
+                  'text-accent-ink border-accent-ink bg-accent-hi/10': inObjective(),
+                  'text-muted-foreground border-border hover:text-foreground': !inObjective(),
                 }}
                 title={inObjective() ? 'In an objective — manage' : 'Add to objective'}
+                aria-label={inObjective() ? `Manage objective for ${props.task.title}` : `Add ${props.task.title} to an objective`}
+                aria-haspopup="menu"
+                aria-expanded={objectiveMenu()}
               >
                 <Target size={15} />
               </button>
@@ -725,10 +731,11 @@ export function TaskCard(props: Props) {
               onClick={toggleHabit}
               class="flex items-center justify-center h-8 w-8 rounded-lg border transition-colors"
               classList={{
-                'text-accent-hi border-accent-hi/50 bg-accent-hi/10': props.task.is_habit,
-                'text-muted-foreground/50 border-border hover:text-foreground': !props.task.is_habit,
+                'text-accent-ink border-accent-ink bg-accent-hi/10': props.task.is_habit,
+                'text-muted-foreground border-border hover:text-foreground': !props.task.is_habit,
               }}
               title={props.task.is_habit ? 'A habit — click to stop tracking' : 'Make this a habit'}
+              aria-label={props.task.is_habit ? `Stop tracking ${props.task.title} as a habit` : `Make ${props.task.title} a habit`}
               aria-pressed={props.task.is_habit}
             >
               <Repeat size={15} />
@@ -741,10 +748,13 @@ export function TaskCard(props: Props) {
                 }}
                 class="flex items-center justify-center h-8 w-8 rounded-lg border transition-colors"
                 classList={{
-                  'text-accent-hi border-accent-hi/50 bg-accent-hi/10': isRoutineTask(props.task.id),
-                  'text-muted-foreground/50 border-border hover:text-foreground': !isRoutineTask(props.task.id),
+                  'text-accent-ink border-accent-ink bg-accent-hi/10': isRoutineTask(props.task.id),
+                  'text-muted-foreground border-border hover:text-foreground': !isRoutineTask(props.task.id),
                 }}
                 title={isRoutineTask(props.task.id) ? 'In a routine' : 'Add to a routine'}
+                aria-label={isRoutineTask(props.task.id) ? `Manage routine for ${props.task.title}` : `Add ${props.task.title} to a routine`}
+                aria-haspopup="menu"
+                aria-expanded={routineMenu()}
               >
                 <Shapes size={15} />
               </button>
@@ -768,7 +778,7 @@ export function TaskCard(props: Props) {
               onClick={sendToFlightPlan}
               class="flex items-center justify-center h-8 w-8 rounded-sm flex-shrink-0 transition-all"
               classList={{
-                'bg-accent-hi/20 text-accent-hi': inFlightPlan(),
+                'bg-accent-hi/20 text-accent-ink': inFlightPlan(),
                 'bg-accent-hi text-accent-hi-foreground hover:brightness-110': !inFlightPlan(),
               }}
               title={inFlightPlan() ? 'In the Flight-plan' : 'Send to Flight-plan'}

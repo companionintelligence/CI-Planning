@@ -64,7 +64,7 @@ export function RoutineMenu(props: { taskId: string; close: () => void }) {
                     <Show when={routines().length === 0}>
                       <p class="px-3 py-1.5 text-xs text-muted-foreground">No routines yet</p>
                     </Show>
-                    <button onClick={() => { setRoutineName(''); setRoutineNameForm(true); }} class="w-full text-left px-3 py-1.5 text-sm text-accent-hi hover:bg-sidebar-accent border-t border-border mt-1 flex items-center gap-1"><Plus size={12} /> New routine</button>
+                    <button onClick={() => { setRoutineName(''); setRoutineNameForm(true); }} class="w-full text-left px-3 py-1.5 text-sm text-accent-ink hover:bg-sidebar-accent border-t border-border mt-1 flex items-center gap-1"><Plus size={12} /> New routine</button>
                   </Show>
                 </div>
   );

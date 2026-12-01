@@ -190,6 +190,41 @@ export function DataList(props: {
   );
 }
 
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * The modal focus contract shared by ModalSheet and full-screen surfaces that draw
+ * their own chrome (FocusRitual): on mount, move focus into the surface (an
+ * `[autofocus]` element, else the first focusable, else the surface itself); keep Tab
+ * and Shift+Tab inside it; on cleanup, return focus to whatever held it before.
+ * Call inside the component that mounts with the surface, and wire the returned
+ * handler to the surface's onKeyDown.
+ */
+export function createModalFocus(surface: () => HTMLElement | undefined, options: { restoreFocus?: () => boolean } = {}) {
+  let previousFocus: HTMLElement | null = null;
+  onMount(() => {
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    queueMicrotask(() => {
+      const el = surface();
+      if (!el) return;
+      const first = el.querySelector<HTMLElement>('[autofocus]') ?? el.querySelector<HTMLElement>(FOCUSABLE);
+      (first ?? el).focus();
+    });
+  });
+  onCleanup(() => (options.restoreFocus?.() ?? true) && previousFocus?.isConnected && previousFocus.focus());
+
+  return function trapTab(event: KeyboardEvent) {
+    const el = surface();
+    if (event.key !== 'Tab' || !el) return;
+    const focusable = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
+    if (!focusable.length) { event.preventDefault(); el.focus(); return; }
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    const outside = !el.contains(document.activeElement);
+    if (event.shiftKey && (document.activeElement === first || outside)) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && (document.activeElement === last || outside)) { event.preventDefault(); first.focus(); }
+  };
+}
+
 export interface ModalSheetProps {
   open: boolean;
   title: string;
@@ -224,17 +259,7 @@ export function ModalSheet(props: ModalSheetProps) {
   const titleId = createUniqueId();
   function DialogContent() {
     let dialog: HTMLDivElement | undefined;
-    let previousFocus: HTMLElement | null = null;
-    onMount(() => {
-      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      queueMicrotask(() => {
-        if (!dialog) return;
-        const first = dialog.querySelector<HTMLElement>('[autofocus]')
-          ?? dialog.querySelector<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
-        (first ?? dialog).focus();
-      });
-    });
-    onCleanup(() => props.restoreFocus !== false && previousFocus?.isConnected && previousFocus.focus());
+    const trapTab = createModalFocus(() => dialog, { restoreFocus: () => props.restoreFocus !== false });
 
     function keyDown(event: KeyboardEvent & { currentTarget: HTMLDivElement }) {
       if (event.key === 'Escape') {
@@ -247,13 +272,7 @@ export function ModalSheet(props: ModalSheetProps) {
         props.onClose();
         return;
       }
-      if (event.key !== 'Tab' || !dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'));
-      if (!focusable.length) { event.preventDefault(); dialog.focus(); return; }
-      const first = focusable[0], last = focusable[focusable.length - 1];
-      const outside = !dialog.contains(document.activeElement);
-      if (event.shiftKey && (document.activeElement === first || outside)) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && (document.activeElement === last || outside)) { event.preventDefault(); first.focus(); }
+      trapTab(event);
     }
 
     return (

@@ -313,7 +313,7 @@ export function ObjectivesPanel() {
                       </button>
                     </Show>
                   }>
-                    <span class="text-[11px] text-muted-foreground/80 flex-shrink-0 italic">
+                    <span class="text-[11px] text-muted-foreground flex-shrink-0 italic">
                       follows {rootTitle(obj.archive_root_id!)}
                     </span>
                     <Show when={obj.purge_after}>
@@ -710,6 +710,7 @@ function ObjectiveNode(props: {
                   class="btn-icon flex-shrink-0"
                   onClick={() => toggleTaskDone(t)}
                   title={t.status === 'done' ? 'Reopen' : 'Mark done'}
+                  aria-label={t.status === 'done' ? `Reopen ${t.title}` : `Mark ${t.title} done`}
                 >
                   <Show
                     when={t.status === 'done'}
