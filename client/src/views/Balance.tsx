@@ -73,9 +73,10 @@ export function Balance() {
       <PageHeader
         title="Life Balance"
         sub="How your current satisfaction lines up with what you say matters most, and your target weekly focus."
-      >
+      />
+      <div class="flex justify-start mb-3">
         <A href="/priorities" class="btn-secondary"><Edit class="w-4 h-4 mr-1.5" /> Priorities Wizard</A>
-      </PageHeader>
+      </div>
 
       {/* Tabs — Balance is what you SAY matters (satisfaction vs importance); Metrics is
           what actually happened (completions, tracked time, mood, estimation drift). */}
@@ -104,7 +105,7 @@ export function Balance() {
         when={hasData()}
         fallback={
           <div class="card p-8 text-center flex flex-col items-center gap-3">
-            <Target class="w-8 h-8 text-accent" />
+            <Target class="w-8 h-8 text-accent-ink" />
             <div class="text-sm text-foreground font-medium">No priorities set yet</div>
             <p class="text-xs text-muted-foreground max-w-sm">
               Run the Priorities Wizard to audit your satisfaction, importance, and target weekly hours across the six life areas.
@@ -116,7 +117,7 @@ export function Balance() {
         {/* KPI cards */}
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
           <div class="card p-5 flex flex-col justify-between">
-            <div class="text-xs text-accent font-semibold tracking-wider uppercase mb-1">Balance Index</div>
+            <div class="text-xs text-accent-ink font-semibold tracking-wider uppercase mb-1">Balance Index</div>
             <div class="flex items-baseline gap-2">
               <div class="text-4xl font-mono font-extrabold text-foreground">{balanceIndex()}%</div>
               <div class="text-xs text-muted-foreground font-semibold">alignment</div>
@@ -194,7 +195,7 @@ export function Balance() {
                           </button>
                           <div class="flex flex-col items-center bg-muted/50 px-2.5 py-1 rounded-xl border border-border">
                             <span class="text-[9px] text-muted-foreground uppercase font-mono">Satisfy</span>
-                            <span class="text-sm font-mono font-bold text-accent">{p().satisfaction}/10</span>
+                            <span class="text-sm font-mono font-bold text-accent-ink">{p().satisfaction}/10</span>
                           </div>
                           <div class="flex flex-col items-center bg-muted/50 px-2.5 py-1 rounded-xl border border-border">
                             <span class="text-[9px] text-muted-foreground uppercase font-mono">Matters</span>

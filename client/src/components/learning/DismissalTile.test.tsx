@@ -689,14 +689,14 @@ describe('DismissalTile: loading and reading', () => {
 });
 
 describe('DismissalTile: where past dismissals are used', () => {
-  it('the card says calendar events and text notes are read with them too, and are never counted', async () => {
+  it('the card says calendar events and text notes are read with past dismissals too', async () => {
     mount(MEASURED);
     await ready();
     const text = card().textContent ?? '';
     expect(text).toContain('whenever the app reads email, calendar events or text notes for suggestions');
-    expect(text).toContain('Only decisions on email suggestions are counted');
+    expect(text).toContain('Only decisions on email and Companion Memory suggestions are counted');
     const more = screen.getByTestId(ID.more).textContent ?? '';
-    expect(more).toContain('Past email dismissals are also shown to the model when it reads calendar events and text notes.');
+    expect(more).toContain('Past suggestion dismissals are also shown to the model when it reads calendar events and text notes.');
     expect(more).toContain('new email, calendar events or text notes are read for the examples to be shown to it');
     // The narrow wording is gone.
     expect(text).not.toContain('while it reads that email');
@@ -739,12 +739,12 @@ describe('DismissalTile: the primary caveat and the details', () => {
     await ready();
     const more = screen.getByTestId(ID.more) as HTMLDetailsElement;
     expect(more.open).toBe(true);
-    expect(more.textContent).toContain('Connect a Google account under Settings → Connections');
-    expect(more.textContent).toContain("'Suggested from email' in the Tasks tab");
+    expect(more.textContent).toContain('Connect Google or Companion Memory under Settings → Connections');
+    expect(more.textContent).toContain('Review email and Memory suggestions in the task inbox');
     expect(more.textContent).toContain('After 5 dismissals from the last 90 days that are over a day old');
     expect(more.textContent).toContain('Dismissals older than 90 days drop out');
     expect(more.textContent).toContain('It counts decisions (clicks), not suggestions.');
-    expect(more.textContent).toContain('Only email suggestions wait for your decision.');
+    expect(more.textContent).toContain('Email and Companion Memory suggestions wait for your decision.');
   });
 
   it('the details are open when there are no rows', async () => {
@@ -766,7 +766,7 @@ describe('DismissalTile: what the card says about itself', () => {
 
   it('what it counts: the 7-day window, the share, and what is left out', async () => {
     const { about } = await open();
-    expect(about).toContain('Email suggestions that you approved or dismissed by hand, counted over the last 7 days.');
+    expect(about).toContain('Email and Companion Memory suggestions that you approved or dismissed by hand, counted over the last 7 days.');
     expect(about).toContain('One reading is added early on Monday (server time).');
     expect(about).toContain('The share dismissed is dismissals divided by decisions.');
     expect(about).toContain('Suggestions the app added by itself are not counted, and neither are ones you left waiting.');
@@ -782,7 +782,7 @@ describe('DismissalTile: what the card says about itself', () => {
         'up to 3 past dismissals that look like a new item are shown to the model as history',
     );
     expect(about).toContain('whenever the app reads email, calendar events or text notes for suggestions');
-    expect(about).toContain('Only decisions on email suggestions are counted in the share below.');
+    expect(about).toContain('Only decisions on email and Companion Memory suggestions are counted in the share below.');
     expect(about).toContain('It never hides or filters a suggestion.');
     // The same two facts the status line and the start steps quote.
     expect(about).toContain(`${LEARNING_FACTS.dismissal.settledFloor} dismissals from the last ${LEARNING_FACTS.dismissal.windowDays} days`);
@@ -804,8 +804,8 @@ describe('DismissalTile: what the card says about itself', () => {
     expect(items).toHaveLength(8);
     expect(items[0]).toContain('It counts decisions (clicks), not suggestions.');
     expect(items[1]).toContain('Only suggestions you decided on are in the rate.');
-    expect(items[2]).toContain('Only email suggestions wait for your decision.');
-    expect(items[3]).toContain('Past email dismissals are also shown to the model when it reads calendar events and text notes.');
+    expect(items[2]).toContain('Email and Companion Memory suggestions wait for your decision.');
+    expect(items[3]).toContain('Past suggestion dismissals are also shown to the model when it reads calendar events and text notes.');
     expect(items[4]).toContain('can lag the examples by more than one reading');
     expect(items[5]).toContain("'Examples stored' means the stored set was not empty before that reading's weekly pass.");
     expect(items[6]).toContain('not a controlled test');

@@ -1,6 +1,6 @@
 import { Navigate, Route, Router, useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import { ErrorBoundary, Show, createEffect, createResource, createSignal, lazy, onCleanup, onMount } from 'solid-js';
-import { Plus, RefreshCw, PanelLeft, LockKeyhole, Loader2, MessageCircle } from 'lucide-solid';
+import { Plus, RefreshCw, PanelLeft, LockKeyhole, Loader2, MessageCircle, Crosshair, Menu } from 'lucide-solid';
 import { BootScreen } from './components/BootScreen.js';
 import { BrandMark } from './components/BrandMark.js';
 import { DetailsDrawer, DetailsToggle } from './components/DetailsDrawer.js';
@@ -9,7 +9,8 @@ import { activeTask, activeBlock, activeEntity } from './stores/selection.js';
 import { Nav }      from './components/Nav.js';
 import { CloseRitual } from './components/CloseRitual.js';
 import { ConnectServer } from './views/ConnectServer.js';
-import { isCapacitorShell, needsServerSetup } from './lib/server-config.js';
+import { isCapacitorShell, isNativeShell, needsServerSetup } from './lib/server-config.js';
+import { isTauriShell } from './lib/tauri-shell.js';
 import { nativeRemindersEnabled, syncNativeReminders } from './lib/native-reminders.js';
 import { setSignedIn } from './lib/session.js';
 import { authGateActive, UNAUTHENTICATED_EVENT } from './lib/api.js';
@@ -22,6 +23,7 @@ import { TaskAgent } from './components/TaskAgent.js';
 import { PlanWeekAssistant } from './components/PlanWeekAssistant.js';
 import { OnboardingWizard } from './components/OnboardingWizard.js';
 import { TrustTrigger, TrustModal, type TrustMode } from './components/TrustModal.js';
+import { TaskInbox, TaskInboxButton } from './components/TaskInbox.js';
 import { ErrorBoundaryFallback } from './components/ErrorBoundaryFallback.js';
 import { captureException } from './lib/telemetry.js';
 import { setElementModal, blocks, taskOf, tags, patternPrefs, prefs, refetchPrefs, showToast, refetchTasks, refetchBlocks, refetchFlightPlan, reminders as serverReminders, refetchReminders, closeRitualTask, closeRitualQueue, advanceCloseRitual, clearCloseRitual } from './stores/index.js';
@@ -34,6 +36,7 @@ import { RecurringScopeDialog } from './components/RecurringScopeDialog.js';
 import { GuestPlanner } from './components/GuestPlanner.js';
 import { DockableFab } from './components/DockableFab.js';
 import { handleNativePortalCallback } from './lib/native-portal-auth.js';
+import { handleNativeConnectorCallback } from './lib/native-connector-auth.js';
 import { clearDeviceLock, DEVICE_LOCK_CHANGED_EVENT, getDeviceLockVerifier, verifyDeviceLockPassword, type LockVerifier } from './lib/native-app-lock.js';
 
 // Keep each page out of the startup bundle until its route is opened. The planner has
@@ -106,24 +109,14 @@ function useTaskReminders() {
   });
 }
 
-/**
- * Routes that render the floating Create button. Shared by the FAB itself and by the
- * scroll container's bottom padding — they have to agree or the FAB sits on top of the
- * last row of content (it did: the button is 56px tall at `bottom-20`, i.e. its top
- * edge is 136px off the viewport floor, while the scroller reserved only `pb-16`/64px).
- */
-const FAB_ROUTES = ['/', '/tasks', '/calendar', '/tags', '/focus', '/jobs'];
-
 function Shell(props: { children?: any }) {
   const [agentOpen, setAgentOpen] = createSignal(false);
   const [agentMounted, setAgentMounted] = createSignal(false);
   const [restoreDetailsAfterAgent, setRestoreDetailsAfterAgent] = createSignal(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   useTaskReminders();
-  const hasFab = () =>
-    FAB_ROUTES.includes(location.pathname)
-    && !(location.pathname === '/tasks' && searchParams.tab === 'shared');
   const screenContext = () => ({
     path: location.pathname,
     tab: typeof searchParams.tab === 'string' ? searchParams.tab : '',
@@ -138,7 +131,6 @@ function Shell(props: { children?: any }) {
   function isPhoneLayout() {
     return typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
   }
-  const dockFabsForDenseTags = () => isPhoneLayout() && location.pathname === '/tags';
   function openAgent() {
     const phone = isPhoneLayout();
     setRestoreDetailsAfterAgent(phone && detailsOpen());
@@ -151,6 +143,17 @@ function Shell(props: { children?: any }) {
     if (restoreDetailsAfterAgent() && isPhoneLayout()) setDetailsOpen(true);
     setRestoreDetailsAfterAgent(false);
   }
+  function openDayControls() {
+    if (location.pathname === '/' || location.pathname === '/focus') {
+      window.dispatchEvent(new Event('planning:open-day-controls'));
+    } else {
+      navigate('/');
+    }
+  }
+  const dockQuickActionsOnTags = () =>
+    typeof window !== 'undefined'
+    && window.matchMedia('(max-width: 767px)').matches
+    && location.pathname === '/tags';
   let handledAssistantRequest = taskAssistantRequest();
   createEffect(() => {
     const request = taskAssistantRequest();
@@ -164,6 +167,7 @@ function Shell(props: { children?: any }) {
   // button that shows the one in force. The old Suggest/Schedule toggle here could only
   // express two of them and silently mislabelled 'cautious' as Suggest; see TrustModal.
   const [trustOpen, setTrustOpen] = createSignal(false);
+  const [inboxOpen, setInboxOpen] = createSignal(false);
   const [trustBusy, setTrustBusy] = createSignal(false);
   async function pickTrust(m: TrustMode) {
     if (m === prefs()?.trust_mode) { setTrustOpen(false); return; }
@@ -233,6 +237,7 @@ function Shell(props: { children?: any }) {
               (narrower than the two-button toggle it replaced, which helps the 360px
               crowding noted above) showing the active mode, opening the full choice. */}
           <TrustTrigger mode={prefs()?.trust_mode} onOpen={() => setTrustOpen(true)} />
+          <TaskInboxButton onOpen={() => setInboxOpen(true)} />
           {/* Sweep-now — run the review sweep on demand (the nightly review_day engine,
               owner-scoped): past-due tasks auto-defer with backoff, stuck 'missed'
               one-offs reopen, and in Schedule mode everything reopened is placed. */}
@@ -284,11 +289,22 @@ function Shell(props: { children?: any }) {
           shell so it is one surface for every route rather than per-view panels. */}
       <DetailsDrawer />
 
-      {/* One shared mobile/desktop Create button across the planner's primary views. */}
-      <DockableFab name="Talk to task assistant" title="Talk to task assistant" storageKey="planning-chat-docked" position={hasFab() ? 'bottom-36 md:bottom-20' : 'bottom-20 md:bottom-6'} icon={<MessageCircle size={18} />} onOpen={openAgent} initiallyDocked={dockFabsForDenseTags} />
-      <Show when={hasFab()}>
-        <DockableFab name="Add to calendar" title="Add to calendar" storageKey="planning-new-task-docked" position="bottom-20 md:bottom-6" icon={<Plus size={18} />} onOpen={() => setElementModal({ open: true, mode: 'add', kind: null })} initiallyDocked={dockFabsForDenseTags} />
-      </Show>
+      {/* One dockable launcher keeps day controls, task assistant, and add actions
+          together instead of stacking three independent floating buttons. */}
+      <DockableFab
+        name="Quick actions"
+        title="Quick actions"
+        storageKey="planning-quick-actions-docked"
+        position="bottom-20 md:bottom-6"
+        icon={<Menu size={18} />}
+        onOpen={() => undefined}
+        initiallyDocked={dockQuickActionsOnTags}
+        actions={[
+          { name: 'Talk to task assistant', icon: <MessageCircle size={18} />, onClick: openAgent },
+          { name: 'Day controls', icon: <Crosshair size={18} />, onClick: openDayControls },
+          { name: 'Add task', icon: <Plus size={18} />, onClick: () => setElementModal({ open: true, mode: 'add', kind: null }) },
+        ]}
+      />
       <Show when={agentMounted()}><TaskAgent open={agentOpen()} screenContext={screenContext} onClose={closeAgent} /></Show>
 
       {/* Unified Add/Edit Element wizard — self-driven by the elementModal signal. */}
@@ -317,6 +333,7 @@ function Shell(props: { children?: any }) {
           onClose={() => setTrustOpen(false)}
         />
       </Show>
+      <TaskInbox open={inboxOpen()} onClose={() => setInboxOpen(false)} />
       <OnboardingWizard />
       {/* Mounted once so any call site can await askRecurringScope() inline. */}
       <RecurringScopeDialog />
@@ -608,10 +625,25 @@ function useNativeReminderSync() {
 /** Receive the fixed-scheme PKCE handoff from the system browser, including cold starts. */
 function useNativePortalCallback() {
   onMount(() => {
-    if (!isCapacitorShell()) return;
+    if (!isNativeShell()) return;
     let disposed = false;
     let listener: { remove: () => Promise<void> } | undefined;
-    const handle = (url: string) => { void handleNativePortalCallback(url).catch(() => {}); };
+    let tauriUnlisten: (() => void) | undefined;
+    const handle = (url: string) => {
+      void handleNativePortalCallback(url).then((handled) => {
+        if (!handled) return handleNativeConnectorCallback(url);
+      }).catch(() => {});
+    };
+    if (isTauriShell()) {
+      void import('@tauri-apps/plugin-deep-link').then(async ({ getCurrent, onOpenUrl }) => {
+        tauriUnlisten = await onOpenUrl((urls) => { for (const url of urls) handle(url); });
+        const current = await getCurrent();
+        if (current) for (const url of current) handle(url);
+        if (disposed) tauriUnlisten?.();
+      }).catch(() => {});
+      onCleanup(() => { disposed = true; tauriUnlisten?.(); });
+      return;
+    }
     void import('@capacitor/app').then(async ({ App: NativeApp }) => {
       if (disposed) return;
       listener = await NativeApp.addListener('appUrlOpen', ({ url }) => handle(url));

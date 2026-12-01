@@ -13,6 +13,7 @@ import { ownerTimezone } from '../engine/recurrence-generate.js';
 import { dedupePossibles } from '../agents/groom.js';
 import { requiresReview } from './review-gate.js';
 import { attachMachinePeople, resolveOrCreateByEmail, selfPersonId } from './people.js';
+import { updateTask } from './tasks.js';
 
 /**
  * Possible-task inbox CRUD (Phase W · W9) — extracted from routes/possibles.ts so
@@ -223,15 +224,22 @@ export async function getPossible(owner: string, id: string): Promise<PossibleTa
 // ── mutations (owner-scoped) ──────────────────────────────────────────────────
 
 /** Client-supplied overrides for a promote (both the REST snake_case + GraphQL forms map here). */
-export type PromoteOverrides = { title?: string; due_at?: string; priority?: number };
+export type PromoteOverrides = {
+  title?: string;
+  due_at?: string | null;
+  priority?: number;
+  estimated_minutes?: number | null;
+  scheduled_for?: string | null;
+  task_time?: string | null;
+};
 
 /**
  * Who drove a promote. Load-bearing for the close-loop wave and nothing else: only an
  * OWNER decision is evidence about what that owner considers noise.
  *
- * Since AF-3 most promotes are NOT owner decisions — `promoteAllPending` (every ingest
- * and memory-suggest batch) and `promotePossibles` (the nightly grooming sweeper)
- * auto-promote every non-review-gated possible by machine. Recording those as
+ * Since AF-3 most promotes are NOT owner decisions — `promoteAllPending` (automatic
+ * producer batches) and `promotePossibles` (the nightly grooming sweeper) auto-promote
+ * every non-review-gated possible by machine. Recording those as
  * `possible_outcome_log` rows would put one machine row per ingested item into the
  * denominator of ticket 6's noise rate (`dismissed / decided`), pinning it near zero
  * however noisy the queue actually is, and would grow an append-only table forever.
@@ -270,15 +278,21 @@ export async function promotePossible(
     .values({
       title: overrides.title ?? possible.rawTitle,
       description: possible.rawSummary ?? undefined,
-      dueAt: overrides.due_at ?? possible.proposedDueAt ?? undefined,
+      dueAt: overrides.due_at !== undefined ? overrides.due_at ?? undefined : possible.proposedDueAt ?? undefined,
       priority: overrides.priority ?? possible.proposedPriority ?? 3,
       // Carry the ingest-time estimate (0114) — the hands-off auto-schedule the caller
       // runs after promote (requireEstimate) places nothing without it.
-      estimatedMinutes: possible.proposedEstimatedMinutes ?? undefined,
+      estimatedMinutes: overrides.estimated_minutes !== undefined
+        ? overrides.estimated_minutes ?? undefined
+        : possible.proposedEstimatedMinutes ?? undefined,
       // AB2 (0115): carry the suggestion's START intent so the caller's post-promote
       // placeStartAnchoredTask hook lands the block at the event's time on its day.
-      scheduledFor: possible.proposedScheduledFor ?? undefined,
-      taskTime: possible.proposedTaskTime ?? undefined,
+      scheduledFor: overrides.scheduled_for !== undefined
+        ? overrides.scheduled_for ?? undefined
+        : possible.proposedScheduledFor ?? undefined,
+      taskTime: overrides.task_time !== undefined
+        ? overrides.task_time ?? undefined
+        : possible.proposedTaskTime ?? undefined,
       // proposedOwnerId equals `owner` here (getPossible scoped by it), but keep the
       // COALESCE-to-owner fallback the route had for defence in depth.
       ownerId: possible.proposedOwnerId ?? owner,
@@ -303,6 +317,48 @@ export async function promotePossible(
   return { ok: true, task, taskId: task.id };
 }
 
+export type MergePossibleResult =
+  | { ok: true; task: typeof tasks.$inferSelect; taskId: string }
+  | { ok: false; error: 'not_found' };
+
+/**
+ * Merge a reviewed suggestion into an existing task without replacing owner-authored
+ * title, status, schedule, or calendar placement. The suggestion fills only blank
+ * descriptive fields, then contributes its tags and people through the same promotion
+ * helpers used by a new task. The suggestion remains linked to the existing task in the
+ * decision log so it cannot be offered again.
+ */
+export async function mergePossible(owner: string, id: string, taskId: string): Promise<MergePossibleResult> {
+  const possible = await getPossible(owner, id);
+  if (!possible || possible.status !== 'pending') return { ok: false, error: 'not_found' };
+
+  const [existing] = await db
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.ownerId, owner)));
+  if (!existing || ['done', 'cancelled', 'archived'].includes(existing.status ?? '')) {
+    return { ok: false, error: 'not_found' };
+  }
+
+  // Preserve all existing scheduling and deadline decisions. Only fill an empty
+  // description with useful source context; a merge is not an implicit reschedule.
+  let task = existing;
+  if (!existing.description?.trim() && possible.rawSummary?.trim()) {
+    const updated = await updateTask(owner, taskId, { description: possible.rawSummary.trim() });
+    if (updated.ok) task = updated.task;
+  }
+
+  await carryPossibleTags(id, taskId);
+  await carryPossiblePeople(owner, id, taskId);
+  await db.update(possibleTasks)
+    .set({ status: 'promoted', promotedTaskId: taskId })
+    .where(and(eq(possibleTasks.id, id), eq(possibleTasks.proposedOwnerId, owner), eq(possibleTasks.status, 'pending')));
+
+  writeAudit({ ownerId: owner, actor: 'owner', action: 'merge', entity: `possible:${id}->task:${taskId}` });
+  await recordPossibleOutcome(possible, 'promoted');
+  return { ok: true, task, taskId };
+}
+
 export interface PromoteAllResult {
   /** Rows the inline semantic dedupe marked 'duplicate' (never promoted). */
   duplicates: number;
@@ -324,9 +380,9 @@ export interface PromoteAllResult {
  * dedup/audit trail (rows flip to 'promoted'/'duplicate'; the REST/GraphQL
  * promote+dismiss surface is untouched).
  *
- * Email is the one exception (services/review-gate.ts): those rows stay `pending` for
- * the owner to approve, because an inbox is other people's agenda and a message that
- * merely mentions a commitment must not silently become one.
+ * Review-gated sources (services/review-gate.ts) stay `pending` for the owner to approve.
+ * Email can mention another person's commitment; Memory events also need an explicit
+ * choice before they become tasks.
  *
  * Order per the module docstring's SSE contract: (1) inline semantic dedupe (the
  * nightly groom step moved up; owner-scoped; embeddings unavailable → skip gracefully
@@ -344,7 +400,7 @@ export async function promoteAllPending(
   owner: string,
   opts: { embedFn?: (text: string) => Promise<number[]> } = {},
 ): Promise<PromoteAllResult> {
-  // 'auto' scope on BOTH halves: review-gated sources (email) are never auto-promoted,
+  // 'auto' scope on BOTH halves: review-gated sources are never auto-promoted,
   // and must not be compared against the auto pool either — see dedupePossibles' docstring.
   const dd = await dedupePossibles({ owner, embedFn: opts.embedFn, scope: 'auto' });
   const pending = (await listPossibles(owner, 'pending')).filter((p) => !requiresReview(p.sourceKind));

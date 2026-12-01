@@ -221,6 +221,7 @@ export function FocusMenu(props: { date: string }) {
               >
                 <button
                   title={goal().done_at ? 'Mark undone' : 'Mark done'}
+                  aria-label={goal().done_at ? `Mark ${goal().body} undone` : `Mark ${goal().body} done`}
                   class={`mt-0.5 flex-shrink-0 w-4 h-4 rounded-sm border flex items-center justify-center transition-colors ${goal().done_at ? 'bg-primary border-primary' : 'border-border hover:border-primary'}`}
                   onClick={toggleTodayDone}
                 >
@@ -306,6 +307,7 @@ export function FocusMenu(props: { date: string }) {
                       >
                         <button
                           title={g().done_at ? 'Mark undone' : 'Mark done'}
+                          aria-label={g().done_at ? `Mark ${g().body} undone` : `Mark ${g().body} done`}
                           class={`mt-0.5 flex-shrink-0 w-4 h-4 rounded-sm border flex items-center justify-center transition-colors ${g().done_at ? 'bg-primary border-primary' : 'border-border hover:border-primary'}`}
                           onClick={() => toggleWeeklyDone(pos)}
                         >
@@ -665,6 +667,7 @@ export function BriefMenu(props: { date: string }) {
                     >
                       <button
                         title={t.done ? 'Completed' : 'Mark done'}
+                        aria-label={t.done ? `${t.title} completed` : `Mark ${t.title} done`}
                         class={`flex-shrink-0 w-4 h-4 rounded-sm border flex items-center justify-center transition-colors ${t.done ? 'bg-primary border-primary' : 'border-border hover:border-primary'}`}
                         onClick={() => completeTask(t)}
                       >

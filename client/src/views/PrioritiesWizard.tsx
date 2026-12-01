@@ -103,7 +103,7 @@ export function PrioritiesWizard() {
             aria-label={`${props.cat.name} ${props.label} (1 to 10)`}
             onInput={(e) => props.onInput(Number(e.currentTarget.value))}
             class="flex-1 accent-accent" />
-          <span class="text-sm font-mono font-bold text-accent min-w-[20px] text-right">{props.value()}</span>
+          <span class="text-sm font-mono font-bold text-accent-ink min-w-[20px] text-right">{props.value()}</span>
         </div>
       </div>
     );
@@ -131,7 +131,7 @@ export function PrioritiesWizard() {
               class="relative z-10 w-8 h-8 rounded-circle flex items-center justify-center font-bold text-xs border transition-all duration-200"
               classList={{
                 'bg-accent border-accent text-background scale-110': step() === num,
-                'bg-accent/20 border-accent text-accent': step() > num,
+                'bg-accent/20 border-accent text-accent-ink': step() > num,
                 'bg-muted border-border text-muted-foreground': step() < num,
               }}
             >
@@ -180,7 +180,7 @@ export function PrioritiesWizard() {
           <div class="bg-muted/50 p-4 rounded-2xl border border-border mb-4 flex flex-col gap-2">
             <div class="flex items-center justify-between gap-3">
               <div class="flex items-center gap-2 flex-wrap">
-                <Moon class="w-4 h-4 text-accent flex-shrink-0" />
+                <Moon class="w-4 h-4 text-accent-ink flex-shrink-0" />
                 <span class="text-sm font-bold text-foreground">Sleep</span>
                 <span class="text-[11px] text-muted-foreground">reserved for Health · unschedulable</span>
               </div>
@@ -190,7 +190,7 @@ export function PrioritiesWizard() {
               <input type="range" min="4" max="12" step="0.5" value={sleepPerNight()}
                 aria-label="Sleep hours per night"
                 onInput={(e) => setSleepPerNight(Number(e.currentTarget.value))} class="flex-1 accent-accent" />
-              <span class="text-sm font-mono font-bold text-accent whitespace-nowrap min-w-[128px] text-right">
+              <span class="text-sm font-mono font-bold text-accent-ink whitespace-nowrap min-w-[128px] text-right">
                 {sleepPerNight()}h/night · {sleepWeek()}h/wk
               </span>
             </div>
@@ -202,7 +202,7 @@ export function PrioritiesWizard() {
           {/* Schedulable budget = 168 − sleep. */}
           <div class="bg-muted/50 p-4 rounded-2xl border border-border mb-6 flex flex-col gap-2">
             <div class="flex justify-between items-center text-xs font-mono">
-              <span class="text-muted-foreground">Allocated: <b class="text-accent">{totalAllocatedHours()}h</b> / {schedulablePool()}h</span>
+              <span class="text-muted-foreground">Allocated: <b class="text-accent-ink">{totalAllocatedHours()}h</b> / {schedulablePool()}h</span>
               <span classList={{ 'text-destructive': remainingHours() < 0, 'text-muted-foreground': remainingHours() >= 0 }}>
                 {remainingHours() >= 0 ? `${remainingHours()}h remaining` : `${Math.abs(remainingHours())}h over!`}
               </span>
@@ -226,7 +226,7 @@ export function PrioritiesWizard() {
                         <div>
                           <h3 class="text-sm font-bold text-foreground leading-none">{cat.name}</h3>
                           <Show when={cat.key === 'health'}>
-                            <span class="text-[10px] text-accent font-mono">+ {sleepWeek()}h sleep reserved</span>
+                            <span class="text-[10px] text-accent-ink font-mono">+ {sleepWeek()}h sleep reserved</span>
                           </Show>
                         </div>
                       </div>
@@ -260,7 +260,7 @@ export function PrioritiesWizard() {
         {/* Step 4 — done */}
         <Show when={step() === 4}>
           <div class="text-center py-8">
-            <div class="w-16 h-16 bg-accent/20 border border-accent/40 rounded-sm flex items-center justify-center mx-auto mb-5 text-accent">
+            <div class="w-16 h-16 bg-accent/20 border border-accent/40 rounded-sm flex items-center justify-center mx-auto mb-5 text-accent-ink">
               <Check class="w-8 h-8 stroke-[3]" />
             </div>
             <h2 class="text-2xl font-bold text-foreground mb-2">Life priorities saved</h2>

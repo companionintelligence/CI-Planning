@@ -1,10 +1,11 @@
-import { createSignal, createMemo, createResource, createEffect, Show, For, onCleanup } from 'solid-js';
+import { createSignal, createMemo, createResource, createEffect, Show, For, onCleanup, onMount } from 'solid-js';
 import { setActiveTask } from '../stores/selection.js';
 import { revealDetails } from '../stores/ui.js';
-import { ChevronDown, ChevronRight, Crosshair, Play, Check, RotateCcw, NotebookPen, SlidersHorizontal } from 'lucide-solid';
+import { ChevronDown, ChevronRight, Crosshair, Play, Check, RotateCcw, NotebookPen, SlidersHorizontal, X } from 'lucide-solid';
 import { FocusRitual } from '../components/FocusRitual.js';
 import { FocusLab } from '../components/FocusLab.js';
 import { FocusReminders } from '../components/FocusReminders.js';
+import { DayStarsRow } from '../components/DayStarsRow.js';
 import { TrialityBanner } from '../components/TrialityBanner.js';
 import { BriefMenu, FocusMenu } from '../components/DayGoals.js';
 import { EmptyStateConnectCTA } from '../components/EmptyStateConnectCTA.js';
@@ -22,7 +23,7 @@ import { SectionAddTask } from '../components/SectionAddTask.js';
 import { DayReflowBanner } from '../components/DayReflowBanner.js';
 import { blockColorVar } from '../lib/textures.js';
 import { categoryPrefs, textureColorSource, conflictedBlockIds } from '../stores/index.js';
-import { DatePicker, PageHeader, Toolbar } from '../ui/index.js';
+import { DatePicker, PageHeader } from '../ui/index.js';
 
 function taskNeedsApproval(task?: Task): boolean {
   return !!task?.auto_generated && !task.human_approved_at;
@@ -104,6 +105,12 @@ export function Focus() {
   const [startedBlock, setStartedBlock] = createSignal<Block | null>(null);
   const [starting, setStarting] = createSignal<string | null>(null); // entry key mid-start
   const [labOpen, setLabOpen] = createSignal(false);         // the Focus Lab pop-up
+  const [dayControlsOpen, setDayControlsOpen] = createSignal(false);
+  onMount(() => {
+    const open = () => setDayControlsOpen(true);
+    window.addEventListener('planning:open-day-controls', open);
+    onCleanup(() => window.removeEventListener('planning:open-day-controls', open));
+  });
 
   // ── The day's entries: placed blocks first, then unplaced scheduled-for-today tasks ──
   const entries = createMemo<Entry[]>(() => {
@@ -409,6 +416,7 @@ export function Focus() {
         class="w-[16px] h-[16px] rounded-sm border flex-shrink-0 flex items-center justify-center transition-colors"
         style={props.entry.done ? { background: dotColor(props.entry), 'border-color': dotColor(props.entry) } : { 'border-color': dotColor(props.entry) }}
         title={props.entry.taskId ? (props.entry.done ? 'Mark open' : 'Mark done') : undefined}
+        aria-label={props.entry.taskId ? (props.entry.done ? `Mark ${props.entry.title} open` : `Mark ${props.entry.title} done`) : undefined}
       >
         <Show when={props.entry.done}><Check size={10} class="text-white" /></Show>
       </button>
@@ -420,14 +428,14 @@ export function Focus() {
         {props.entry.title}
       </span>
       <Show when={isNow(props.entry)}>
-        <span class="text-[10px] font-semibold uppercase tracking-wider text-accent-hi flex-shrink-0">now</span>
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-accent-ink flex-shrink-0">now</span>
       </Show>
       {/* Start any task, now — anchors a "now" block + opens the Time-Sense timer. */}
       <Show when={props.entry.taskId && !props.entry.done}>
         <button
           onClick={() => startTask(props.entry)}
           disabled={starting() === props.entry.key}
-          class="flex items-center gap-1 h-7 px-2.5 rounded-lg bg-accent-hi/15 text-accent-hi text-[11px] font-semibold hover:bg-accent-hi/25 transition-colors flex-shrink-0 disabled:opacity-60"
+          class="flex items-center gap-1 h-7 px-2.5 rounded-lg bg-accent-hi/15 text-accent-ink text-[11px] font-semibold hover:bg-accent-hi/25 transition-colors flex-shrink-0 disabled:opacity-60"
           title={isNow(props.entry) ? 'Enter the focus timer' : 'Start now — begin a focus timer for this task'}
         >
           <Play size={11} /> {isNow(props.entry) ? 'Focus' : 'Start'}
@@ -437,36 +445,30 @@ export function Focus() {
   );
 
   return (
-    <div class="view-container page-enter">
+    <div class="view-container page-enter -mt-2">
+      <Show when={dayControlsOpen()}>
+        <div class="fixed right-5 bottom-36 md:bottom-20 z-40 w-[min(22rem,calc(100vw-2.5rem))] max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-xl border border-primary/40 bg-surface-800 p-3 shadow-2xl" role="group" aria-label="Day controls">
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <DayStarsRow date={viewDay()} />
+              <button class="btn-icon" aria-label="Close day controls" title="Close day controls" onClick={() => setDayControlsOpen(false)}><X size={14} /></button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <DatePicker appearance="icon" presentation="dialog" mode="confirm" confirmLabel="Choose day" label="Choose Focus day" value={viewDay()} onChange={setSelectedDay} />
+              <Show when={!isToday()}><button class="btn-ghost text-xs" onClick={() => setSelectedDay(localISODate())}>Today</button></Show>
+              <BriefMenu date={viewDay()} />
+              <FocusMenu date={viewDay()} />
+              <button onClick={() => setLabOpen(true)} class="btn-icon" title="Focus Lab — session length and timer colour"><SlidersHorizontal size={16} /></button>
+              <button onClick={startEditNote} class="btn-icon" classList={{ 'text-primary': !!note(), 'text-muted-foreground': !note() }} title={note() ? 'Edit day note' : 'Add a note for the day'}><NotebookPen size={16} fill={note() ? 'currentColor' : 'none'} /></button>
+            </div>
+          </div>
+        </div>
+      </Show>
       {/* Date selection changes the tasks, blocks, and note in this view. */}
       <PageHeader
-        title={<><Crosshair size={18} class="text-accent-hi" /> Focus</>}
+        title={<><Crosshair size={18} class="text-accent-ink" /> Focus</>}
         sub={new Date(`${viewDay()}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-      >
-        <Toolbar label="Focus actions">
-          <DatePicker appearance="icon" presentation="dialog" mode="confirm" confirmLabel="Choose day" label="Choose Focus day" value={viewDay()} onChange={setSelectedDay} />
-          <Show when={!isToday()}><button class="btn-ghost text-xs" onClick={() => setSelectedDay(localISODate())}>Today</button></Show>
-          <BriefMenu date={viewDay()} />
-          <FocusMenu date={viewDay()} />
-          {/* Focus Lab — session length + the timer's colour. Display-only settings;
-              the style itself is a standing pref in Settings. */}
-          <button
-            onClick={() => setLabOpen(true)}
-            class="btn-icon"
-            title="Focus Lab — session length and timer colour"
-          >
-            <SlidersHorizontal size={16} />
-          </button>
-          <button
-            onClick={startEditNote}
-            class="btn-icon"
-            classList={{ 'text-primary': !!note(), 'text-muted-foreground': !note() }}
-            title={note() ? 'Edit day note' : 'Add a note for the day'}
-          >
-            <NotebookPen size={16} fill={note() ? 'currentColor' : 'none'} />
-          </button>
-        </Toolbar>
-      </PageHeader>
+      />
       {/* Inline day-note editor + display (the Today idiom — no modal). */}
       <Show when={editingNote()}>
         <div class="mb-5 flex flex-col gap-2">
@@ -498,7 +500,7 @@ export function Focus() {
               'task-approval-outline': taskNeedsApproval(b().task_id ? taskOf(b().task_id!) : undefined),
             }}
           >
-            <div class="text-[10px] font-semibold uppercase tracking-[0.15em] text-accent-hi mb-1.5">Focus now</div>
+            <div class="text-[10px] font-semibold uppercase tracking-[0.15em] text-accent-ink mb-1.5">Focus now</div>
             <div class="flex items-center gap-3">
               <div class="flex-1 min-w-0">
                 <div class="text-base font-semibold text-foreground truncate">
@@ -516,7 +518,7 @@ export function Focus() {
               <button
                 onClick={() => restartHeroNow(b())}
                 disabled={starting() === b().id}
-                class="flex items-center gap-1 h-9 px-3 rounded-sm border border-accent-hi/50 text-accent-hi text-[13px] font-semibold hover:bg-accent-hi/10 transition-colors flex-shrink-0 disabled:opacity-60"
+                class="flex items-center gap-1 h-9 px-3 rounded-sm border border-accent-hi/50 text-accent-ink text-[13px] font-semibold hover:bg-accent-hi/10 transition-colors flex-shrink-0 disabled:opacity-60"
                 title="Start fresh from now — reset the timer to a full estimate"
               >
                 <RotateCcw size={13} /> Start

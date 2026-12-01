@@ -14,5 +14,8 @@ tauri = { version = "2", features = [] }
 # Sends the client's requests natively, so they are not subject to CORS, and keeps the session
 # cookie in the plugin's own jar (cookies are on by default). See client/src/lib/desktop-shell.ts.
 tauri-plugin-http = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # The offline cache of the server's reads (cache.rs). Bundled, so no system SQLite is needed.
 rusqlite = { version = "0.41", features = ["bundled"] }

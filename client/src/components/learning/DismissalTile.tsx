@@ -37,7 +37,7 @@ import { useReadout } from './useReadout.js';
  *   - show a percent below MIN_N decisions, or a percent without its range.
  *   - show a week with nothing decided as 0%. It is "not measured" and a tick on the chart.
  *   - say that the examples caused a change. `hinted` only means a stored set existed
- *     before that run, not that any email was read with one.
+ *     before that run, not that any incoming suggestion was read with one.
  *   - say WHEN the examples were stored. `hinted` is sampled before that week's rebuild, so
  *     the first flagged reading is the first one taken with a set already in place, which can
  *     be a week after the set was built. The marker says "stored by", and when the first
@@ -57,7 +57,7 @@ const FACTS = LEARNING_FACTS.dismissal;
 const TITLE = 'Suggestions you dismiss';
 
 const MEANING =
-  `Email suggestions that you approved or dismissed by hand, counted over the last ${FACTS.periodDays} days. ` +
+  `Email and Companion Memory suggestions that you approved or dismissed by hand, counted over the last ${FACTS.periodDays} days. ` +
   'One reading is added early on Monday (server time). The share dismissed is dismissals divided by decisions. ' +
   'Suggestions the app added by itself are not counted, and neither are ones you left waiting. ' +
   'It counts decisions, not distinct suggestions.';
@@ -66,7 +66,7 @@ const CHANGES =
   'It changes what is proposed, never what is hidden. ' +
   `After ${FACTS.settledFloor} dismissals from the last ${FACTS.windowDays} days that have settled (over a day old, and not reversed by approving), ` +
   `up to ${FACTS.retrieveK} past dismissals that look like a new item are shown to the model as history whenever the app reads email, calendar events or text notes for suggestions. ` +
-  'Only decisions on email suggestions are counted in the share below. ' +
+  'Only decisions on email and Companion Memory suggestions are counted in the share below. ' +
   'It never hides or filters a suggestion.';
 
 /** The first entry is always visible, above the data. The rest sit under "More about this number". */
@@ -74,21 +74,21 @@ const CAVEATS: readonly string[] = [
   'A lower rate does not mean the model got better. It can also mean different mail arrived, or that you reviewed fewer suggestions.',
   'It counts decisions (clicks), not suggestions. Dismissing the same suggestion twice, or dismissing and then approving it, adds to the count each time.',
   'Only suggestions you decided on are in the rate. Ones you leave waiting are not, so reviewing less can move it.',
-  'Only email suggestions wait for your decision. Calendar, text and memory suggestions are added to Tasks automatically, so they are not counted.',
-  'Past email dismissals are also shown to the model when it reads calendar events and text notes. Those suggestions are added to Tasks with no review step, so they can be shaped by your past dismissals and are still never counted here.',
+  'Email and Companion Memory suggestions wait for your decision. Calendar and text suggestions are added to Tasks automatically, so they are not counted.',
+  'Past suggestion dismissals are also shown to the model when it reads calendar events and text notes. Those suggestions are added to Tasks with no review step, so they can be shaped by your past dismissals and are still never counted here.',
   'Suggestions you decide on this week may have been created weeks ago, before any past dismissals were shown to the model, so a change in the rate can lag the examples by more than one reading.',
-  "'Examples stored' means the stored set was not empty before that reading's weekly pass. It does not show that any email was read with an example in front of the model, and the model is not run when your local model is off.",
-  'A comparison is between two stretches of time, not a controlled test. Season, who emails you and how much all change.',
+  "'Examples stored' means the stored set was not empty before that reading's weekly pass. It does not show that any incoming suggestion was read with an example in front of the model, and the model is not run when your local model is off.",
+  'A comparison is between two stretches of time, not a controlled test. The mix and volume of incoming suggestions can change.',
   "A week with nothing decided is 'not measured', not a good week.",
 ];
 
 // Checked against the app: the Settings → Connections tab is where a Google account is
 // connected (there is no separate on/off switch for email suggestions; the card there only
-// sets how far back to read), and the review list is headed 'Suggested from email' in the
-// Tasks tab. So the first steps say "connect", not "turn on".
+// sets how far back to read), and reviewed suggestions are available in the top-bar task
+// inbox. So the first steps say "connect", not "turn on".
 const HOW_TO_START =
-  'Connect a Google account under Settings → Connections so your email can be read for suggestions. ' +
-  "Email suggestions are the ones you decide on: approve or dismiss them under 'Suggested from email' in the Tasks tab. " +
+  'Connect Google or Companion Memory under Settings → Connections to receive suggestions. ' +
+  'Review email and Memory suggestions in the task inbox by keeping or dismissing them. ' +
   `After ${FACTS.settledFloor} dismissals from the last ${FACTS.windowDays} days that are over a day old and that you did not reverse by approving, the weekly pass builds the examples. ` +
   `Dismissals older than ${FACTS.windowDays} days drop out, so the examples go again if fewer than ${FACTS.settledFloor} are left. ` +
   'Your local model (Ollama) must be running while new email, calendar events or text notes are read for the examples to be shown to it. ' +
@@ -98,7 +98,7 @@ const EMPTY_NO_ROWS =
   'No readings yet. A reading is added every Monday, even when you decided nothing. If this stays empty after a Monday, the weekly pass has not run.';
 
 const MARKER_LEGEND =
-  'The dashed line marks the first reading taken after a set of past dismissals was stored. It does not show that any email was read with one.';
+  'The dashed line marks the first reading taken after a set of past dismissals was stored. It does not show that any suggestion was read with one.';
 
 /** Added when the first reading in the window already has a set in place: the start is older than the window. */
 const MARKER_BEFORE_WINDOW =

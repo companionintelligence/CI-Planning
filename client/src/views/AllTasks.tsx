@@ -18,14 +18,11 @@ import { parseTasksTab, type TasksTab } from '../lib/tasks-tabs.js';
 import { setActiveTask } from '../stores/selection.js';
 import { setDetailsOpen } from '../stores/ui.js';
 import { partitionTaskSections, headerOpenCount } from '../lib/task-sections.js';
-import { SuggestionsSection } from '../components/SuggestionsSection.js';
 import { splitBlockTag } from '../lib/element.js';
 import { Skeleton } from '../components/Skeleton.js';
 import { SharedTasksPanel } from '../components/SharedTasksPanel.js';
-import { BulkTaskAdd } from '../components/BulkTaskAdd.js';
 
 export function AllTasks() {
-  const [bulkOpen, setBulkOpen] = createSignal(false);
   const [showFilters, setShowFilters] = createSignal(false);
   const [showArchive, setShowArchive] = createSignal(false);
   const [order, setOrder] = createSignal<SortOrder>('priority');
@@ -92,6 +89,7 @@ export function AllTasks() {
   // URL-driven (`/tasks?tab=…`) so deep-links and reloads land on the same tab.
   const [searchParams, setSearchParams] = useSearchParams();
   const view = () => parseTasksTab(searchParams.tab);
+  const isObjectiveBoard = () => view() === 'objectives' && searchParams.view === 'board';
   const [authConfig] = createResource(() => api.auth.config().catch(() => null));
   const taskTabs = (): Array<[TasksTab, string]> => {
     const tabs: Array<[TasksTab, string]> = [
@@ -234,10 +232,12 @@ export function AllTasks() {
 
   return (
     <div class="view-container page-enter">
-      <PageHeader title="Tasks" sub={view() === 'shared' ? 'Read-only shared tasks' : `${activeTaskCount()} open`}>
+      <PageHeader
+        title={isObjectiveBoard() ? 'Objectives Board' : 'Tasks'}
+        sub={isObjectiveBoard() ? undefined : view() === 'shared' ? 'Read-only shared tasks' : `${activeTaskCount()} open`}
+      >
         <Show when={isTaskTab()}>
           <Toolbar label="Task actions" class="flex flex-wrap items-center gap-2">
-          <Show when={view() === 'tasks'}><button class="btn-secondary whitespace-nowrap" onClick={() => setBulkOpen(true)}>Bulk add</button></Show>
           <Show when={view() === 'tasks'}>
             <button
               onClick={() => selectTab('objectives', 'board')}
@@ -252,15 +252,13 @@ export function AllTasks() {
             class="btn-secondary gap-2 whitespace-nowrap"
             title="Plan your week with the assistant"
           >
-            <CalendarRange size={14} /> Plan my week
-          </button>
-          <button onClick={() => setShowFilters((v) => !v)} disabled={showArchive()} class="btn-secondary gap-2 whitespace-nowrap" classList={{ 'opacity-40 pointer-events-none': showArchive() }}>
-            <SlidersHorizontal size={14} /> Filters
+            <CalendarRange size={14} /> Plan
           </button>
           <button
             onClick={() => setShowArchive((v) => !v)}
             class="btn-secondary gap-2 whitespace-nowrap"
             classList={{ 'border-primary text-primary': showArchive() }}
+            style={{ 'margin-left': 'auto' }}
             title="View completed and thrown-away tasks"
           >
             <Archive size={14} /> Archive
@@ -269,7 +267,8 @@ export function AllTasks() {
         </Show>
       </PageHeader>
 
-      {/* Tabs — always visible; sort sits to the right on the Task/Habit tabs. */}
+      {/* Tabs — the board is a dedicated view with its own title and controls. */}
+      <Show when={!isObjectiveBoard()}>
       <div class="view-tabs tasks-view-tabs justify-between">
         <div class="task-tab-strip flex flex-wrap" role="tablist" aria-label="Task sections">
           {/* AF-1 order: Tasks · Shared · Objectives · Habits · Routines · Timeblock. */}
@@ -315,9 +314,13 @@ export function AllTasks() {
                 </button>
               </Show>
             </div>
+            <button onClick={() => setShowFilters((v) => !v)} disabled={showArchive()} class="btn-secondary gap-2 whitespace-nowrap" classList={{ 'opacity-40 pointer-events-none': showArchive(), 'border-primary text-primary': showFilters() }} title="Show task filters">
+              <SlidersHorizontal size={14} /> Filters
+            </button>
           </Toolbar>
         </Show>
       </div>
+      </Show>
 
       {/* ── Task / Habit backlog ── */}
       <Show when={isTaskTab()}>
@@ -352,14 +355,6 @@ export function AllTasks() {
               </select>
               <button class="btn-ghost text-xs" onClick={() => setTaskFilter({})}>Clear</button>
               </Card>
-          </Show>
-
-          {/* Email review queue. Sits ABOVE the list branch (not inside it) so it is
-              equally visible when the owner has no tasks at all — otherwise the
-              "No tasks found." fallback would hide the entire queue. Renders nothing
-              when empty. Tasks view only; the Habits view is a different lens. */}
-          <Show when={view() === 'tasks'}>
-            <SuggestionsSection />
           </Show>
 
           {/* List — top-level only; recurring series collapse to their template.
@@ -462,7 +457,6 @@ export function AllTasks() {
       <Show when={view() === 'routines'}><RoutinesPanel /></Show>
       <Show when={view() === 'timeblocks'}><TimeBlocksPanel /></Show>
       <Show when={view() === 'shared'}><SharedTasksPanel /></Show>
-      <Show when={bulkOpen()}><BulkTaskAdd onClose={() => setBulkOpen(false)} /></Show>
     </div>
   );
 }
@@ -575,7 +569,7 @@ function SomedayTaskRow(props: { item: Block; defaultMinutes: number }) {
           <span class="inline-flex items-center gap-1"><Clock3 size={11} /> {estimateLabel()}</span>
           <For each={tagNames()}>{(name) => <span class="text-primary">#{name}</span>}</For>
         </span>
-        <Show when={props.item.note}>{(note) => <span class="block truncate text-[11px] text-muted-foreground/80">{note()}</span>}</Show>
+        <Show when={props.item.note}>{(note) => <span class="block truncate text-[11px] text-muted-foreground">{note()}</span>}</Show>
       </button>
       <button type="button" class="btn-icon flex-shrink-0" onClick={openEdit} title="Edit Someday Task" aria-label={`Edit ${props.item.title}`}>
         <Pencil size={13} />

@@ -443,6 +443,7 @@ export function PlannerEntityCard(props: {
                       onClick={() => toggleSub(s)}
                       class={`checkbox flex-shrink-0 ${s.status === 'done' ? 'checkbox-checked' : ''}`}
                       title={s.status === 'done' ? 'Mark open' : 'Mark done'}
+                      aria-label={s.status === 'done' ? `Mark ${s.title} open` : `Mark ${s.title} done`}
                     >
                       <Show when={s.status === 'done'}>
                         <svg viewBox="0 0 10 10" class="w-full h-full p-0.5" fill="none">

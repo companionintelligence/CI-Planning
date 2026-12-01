@@ -100,17 +100,29 @@ test.describe('authenticated accessibility regressions', () => {
       await expectAxeClean(page, `Plan my week dialog (${theme})`, '[role="dialog"]');
       await page.keyboard.press('Escape');
       await expect(planWeekDialog).toHaveCount(0);
+      // Bulk entry moved off the Tasks header into the Task assistant (accessibility
+      // audit finding 6): Quick actions FAB → Talk to task assistant → Bulk add.
       await page.goto(`${url}/tasks`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: 'Bulk add' }).click();
+      await page.getByRole('button', { name: /^(Show )?Quick actions$/ }).click();
+      await page.getByRole('button', { name: 'Talk to task assistant' }).click();
+      const assistantDialog = page.getByRole('dialog', { name: 'Task assistant' });
+      await expect(assistantDialog).toBeVisible();
+      await waitForFiniteAnimations(assistantDialog);
+      await expectAxeClean(page, `Task assistant (${theme})`, '[role="dialog"]');
+      await assistantDialog.getByRole('button', { name: 'Bulk add' }).click();
       const bulkDialog = page.getByRole('dialog', { name: 'Add tasks in bulk' });
       await expect(bulkDialog).toBeVisible();
       await waitForFiniteAnimations(bulkDialog);
       await expectAxeClean(page, `Bulk task input dialog (${theme})`, '[role="dialog"]');
       await bulkDialog.getByRole('textbox', { name: 'Task list' }).fill('First draft\nSecond draft');
-      await bulkDialog.getByRole('button', { name: 'Create drafts' }).click();
+      await bulkDialog.getByRole('button', { name: 'Review tasks' }).click();
+      // Review step only: drafts are scanned, never saved.
+      await expect(bulkDialog.getByLabel('Task drafts')).toBeVisible();
       await expectAxeClean(page, `Bulk task review dialog (${theme})`, '[role="dialog"]');
       await page.keyboard.press('Escape');
       await expect(bulkDialog).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(assistantDialog).toHaveCount(0);
       await page.goto(`${url}/tasks?tab=routines`, { waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: 'Manage types' }).click();
       const patternTypesDialog = page.getByRole('dialog', { name: 'Pattern types' });
@@ -228,6 +240,37 @@ test.describe('authenticated accessibility regressions', () => {
       }
     } finally {
       await data.cleanup();
+    }
+  });
+
+  test('mobile More sheet uses the modal contract in both themes', async ({ page }) => {
+    // Accessibility audit finding 3: the More sheet must be a labelled modal dialog
+    // that takes focus, contains Tab, closes on Escape and returns focus to its trigger.
+    await signInLocal(page, url);
+    await page.addInitScript({ content: axe.source });
+    await page.setViewportSize({ width: 430, height: 560 });
+
+    for (const theme of ['light', 'dark'] as const) {
+      await page.goto(`${url}/settings?tab=preferences`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('[data-app-shell]')).toBeVisible();
+      await page.getByLabel('Theme mode').selectOption(theme);
+      await expect.poll(async () => /\bdark\b/.test((await page.locator('html').getAttribute('class')) ?? ''))
+        .toBe(theme === 'dark');
+
+      await page.goto(`${url}/tasks`, { waitUntil: 'domcontentloaded' });
+      const trigger = page.getByRole('button', { name: 'More', exact: true });
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      await trigger.click();
+      const sheet = page.getByRole('dialog', { name: 'More' });
+      await expect(sheet).toBeVisible();
+      await expect(sheet).toHaveAttribute('aria-modal', 'true');
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      await expect.poll(() => sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+      await waitForFiniteAnimations(sheet);
+      await expectAxeClean(page, `More sheet (${theme})`, '[role="dialog"]');
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+      await expect(trigger).toBeFocused();
     }
   });
 

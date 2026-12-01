@@ -1,6 +1,7 @@
 import { Browser } from '@capacitor/browser';
 import { ApiError, api } from './api.js';
-import { isCapacitorShell } from './server-config.js';
+import { isCapacitorShell, isNativeShell } from './server-config.js';
+import { openNativeAuthUrl } from './native-connector-auth.js';
 
 const CALLBACK_SCHEME = 'com.companionintelligence.planning:';
 const PENDING_KEY = 'ci-planning.native-portal-login';
@@ -34,7 +35,7 @@ function clearPending(): void {
 
 /** Open the Portal in the system browser; only the S256 challenge leaves the app. */
 export async function beginNativePortalLogin(startUrl: string, returnPath: string): Promise<void> {
-  if (!isCapacitorShell()) throw new Error('Native Portal sign-in is available only in the mobile app');
+  if (!isNativeShell()) throw new Error('Native Portal sign-in requires the app shell');
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   const pending: PendingLogin = { verifier, returnPath: validReturnPath(returnPath), expiresAt: Date.now() + TTL_MS };
@@ -42,7 +43,7 @@ export async function beginNativePortalLogin(startUrl: string, returnPath: strin
   const url = new URL(startUrl, window.location.origin);
   url.searchParams.set('native_code_challenge', challenge);
   try {
-    await Browser.open({ url: url.toString(), presentationStyle: 'popover' });
+    await openNativeAuthUrl(url.toString());
   } catch (error) {
     clearPending();
     throw error;
@@ -57,7 +58,7 @@ export async function handleNativePortalCallback(rawUrl: string): Promise<boolea
   if (handlingCallback) return true;
   handlingCallback = true;
   const pending = readPending();
-  try { await Browser.close(); } catch { /* Browser may already be closed by the OS. */ }
+  if (isCapacitorShell()) { try { await Browser.close(); } catch { /* Browser may already be closed by the OS. */ } }
 
   if (url.searchParams.has('error')) {
     const err = url.searchParams.get('error');

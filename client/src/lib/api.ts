@@ -634,12 +634,25 @@ export const api = {
     planLoopTrend: (limit = 24) =>
       request<PlanLoopTrendResponse>('GET', `/plan-loop/trend?limit=${limit}`),
   },
-  // Review-gated suggestions (email). `?review=1` narrows to the sources that wait for
+  // Review-gated suggestions (email and Companion Memory). `?review=1` narrows to sources that wait for
   // approval; promote/dismiss are the pre-existing explicit endpoints.
   possibles: {
     list: () => request<{ possibles: PossibleTask[] }>('GET', '/possible-tasks?review=1'),
-    promote: (id: string, body: { title?: string; due_at?: string; priority?: number } = {}) =>
-      request<{ task: Task }>('POST', `/possible-tasks/${id}/promote`, body),
+    promote: (id: string, body: {
+      mode?: 'task' | 'flight_plan' | 'schedule' | 'someday';
+      title?: string;
+      due_at?: string | null;
+      priority?: number;
+      estimated_minutes?: number | null;
+      scheduled_for?: string | null;
+      task_time?: string | null;
+    } = {}) => request<{
+      task: Task;
+      flight_plan_added?: boolean;
+      placement?: { placed: boolean; reason?: string; startAt?: string; endAt?: string };
+    }>('POST', `/possible-tasks/${id}/promote`, body),
+    merge: (id: string, task_id: string) =>
+      request<{ task: Task }>('POST', `/possible-tasks/${id}/merge`, { task_id }),
     dismiss: (id: string) => request<{ ok: boolean }>('POST', `/possible-tasks/${id}/dismiss`),
   },
   sharedTasks: {
@@ -955,7 +968,7 @@ export const api = {
     connect: (body: { url: string; api_key?: string }) => request<MemoryStatus>('POST', '/memory/connect', body),
     // AA0b — begin the CI-Portal SSO connect flow. Returns the authorize URL for a
     // top-level browser navigation (the callback stores an offline_access refresh token).
-    ciportalStart: () => request<{ url: string }>('GET', '/memory/ciportal/start'),
+    ciportalStart: (native = false) => request<{ url: string }>('GET', `/memory/ciportal/start${native ? '?native=1' : ''}`),
     // (No `disconnect` wrapper: memory is dropped through the one provider-agnostic
     // route, api.connections.disconnect('ci_memory', account). POST /memory/disconnect
     // still exists server-side — it answers with the full MemoryStatus — but delegates
@@ -1296,7 +1309,7 @@ export const api = {
   oauth: {
     // Connect only. Disconnecting is provider-agnostic — api.connections.disconnect
     // (the server-side DELETE /api/oauth/google/accounts/:account duplicate is gone).
-    googleStart: () => request<{ url: string }>('GET', '/oauth/google/start'),
+    googleStart: (native = false) => request<{ url: string }>('GET', `/oauth/google/start${native ? '?native=1' : ''}`),
   },
 
   // T13 (#349) — provider-agnostic connection surface for the Settings Connections tab.
@@ -1813,7 +1826,7 @@ export interface MemoryStatus {
 export interface MemorySuggestResult {
   status: 'ran'; pulled: number; created: number; updated: number;
   skippedDismissed: number; skippedCap: number;
-  /** AF-3: pending possibles auto-promoted into tasks at the end of the run. */
+  /** Compatibility field; Companion Memory suggestions now remain pending for review. */
   promoted?: number;
   /** AF-CU1: batch-promotion outcome split (optional until that lane lands). */
   duplicates?: number;
@@ -2092,7 +2105,7 @@ export interface CategoryPrefsResponse {
 /** Which occurrences of a repeating item an edit or delete applies to. */
 export type RecurringScope = 'instance' | 'following';
 
-// ── Possible tasks — the review-gated suggestion queue (email) ──
+// ── Possible tasks — the review-gated suggestion queue ──
 /** An ingest-produced suggestion awaiting the owner's approval. Snake_case read shape. */
 export interface PossibleTask {
   id: string;

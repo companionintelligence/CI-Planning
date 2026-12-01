@@ -336,7 +336,7 @@ export function Calendar() {
             class="btn-secondary gap-2 whitespace-nowrap"
             title="Plan your week with the assistant"
           >
-            <CalendarRange size={14} /> Plan my week
+            <CalendarRange size={14} /> Plan
           </button>
           <button
             onClick={runSchedule}
@@ -349,108 +349,6 @@ export function Calendar() {
           </button>
         </Toolbar>
       </ViewHeader>
-
-      <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
-        <div class="flex items-center gap-2 flex-wrap">
-          {/* View switcher */}
-          <div class="flex bg-surface-800 rounded-lg p-0.5 border border-surface-700/60">
-            <For each={views}>
-              {(v) => (
-                <button
-                  onClick={() => setView(v)}
-                  class="px-3 py-1 rounded-md text-xs font-medium capitalize transition-colors"
-                  classList={{
-                    'bg-primary text-primary-foreground': view() === v,
-                    'text-muted-foreground hover:text-foreground': view() !== v,
-                  }}
-                >
-                  {v}
-                </button>
-              )}
-            </For>
-          </div>
-          {/* Below sm these four shed their WORDS, not themselves: each already carries a
-              `title`, and the icon set is distinct. Keeping the labels here is what pushed
-              the toolbar to three stacked rows on a phone and left the grid ~250px tall. */}
-          {/* iOS and Android need the native share/save sheet; browsers keep a download link. */}
-          <Show when={isCapacitorShell()}>
-            <button
-              type="button"
-              onClick={exportCalendarRange}
-              class="btn-ghost text-xs gap-1"
-              aria-label="Export this range as an .ics calendar file"
-              title="Share this range as an .ics calendar file"
-            >
-              <Download size={13} /> <span class="hidden sm:inline">Export</span>
-            </button>
-          </Show>
-          <Show when={!isCapacitorShell()}>
-            <a
-              href={exportHref()}
-              download=""
-              class="btn-ghost text-xs gap-1"
-              aria-label="Export this range as an .ics calendar file"
-              title="Download this range as an .ics calendar file"
-            >
-              <Download size={13} /> <span class="hidden sm:inline">Export</span>
-            </a>
-          </Show>
-          <Show when={view() === 'week' || view() === 'month'}>
-            <button
-              onClick={() => setShowReview((s) => !s)}
-              class="btn-ghost text-xs gap-1"
-              classList={{ 'text-primary': showReview() }}
-              aria-label={`Toggle ${view() === 'week' ? 'weekly' : 'monthly'} review panel`}
-              title={`Toggle ${view() === 'week' ? 'weekly' : 'monthly'} review panel`}
-            >
-              <ClipboardList size={13} /> <span class="hidden sm:inline">Review</span>
-            </button>
-          </Show>
-        </div>
-      </div>
-
-      {/* Range navigation */}
-      {/* flex-wrap + a non-breaking range label: at 360px this row wanted ~430px, so
-          "Jun 1 – 7, 2026" broke over three lines and pushed the grid off the screen. */}
-      <div class="flex items-center gap-x-3 gap-y-2 mb-4 flex-wrap">
-        <button type="button" onClick={() => shift(-1)} class="btn-icon" aria-label="Previous date range"><ChevronLeft size={15} /></button>
-        <button type="button" onClick={() => shift(1)} class="btn-icon" aria-label="Next date range"><ChevronRight size={15} /></button>
-        <button onClick={goToday} class="btn-ghost text-xs" title="Jump to today's date">Go to today</button>
-        <span class="text-sm font-medium text-slate-300 whitespace-nowrap">{rangeLabel()}</span>
-        {/* Events-only ("free time") mode. Hides movable task blocks so what's left is
-            only what genuinely constrains the day — the gaps between them are the
-            answer the owner is after. Persisted with the other calendar view prefs. */}
-        <button
-          type="button"
-          aria-pressed={calendarEventsOnly()}
-          onClick={() => setCalendarEventsOnly((v) => !v)}
-          class="btn-ghost text-xs gap-1 ml-auto"
-          classList={{ 'text-accent-light': calendarEventsOnly() }}
-          title={
-            calendarEventsOnly()
-              ? 'Showing only calendar events and locked blocks — click to show tasks again'
-              : 'Hide task blocks to see free time — only calendar events and locked blocks remain'
-          }
-        >
-          <Show when={calendarEventsOnly()} fallback={<CalendarCheck size={13} />}>
-            <CalendarClock size={13} />
-          </Show>
-          <span class="hidden sm:inline">{calendarEventsOnly() ? 'Events only' : 'All blocks'}</span>
-        </button>
-        <button
-          onClick={() => setShowFilters((s) => !s)}
-          class="btn-ghost text-xs gap-1"
-          classList={{ 'text-accent-light': activeFilters() > 0 }}
-          aria-label="Overlays"
-          title="Toggle the overlay filters"
-        >
-          <Filter size={13} />
-          <span class="hidden sm:inline">Overlays</span>
-          <Show when={activeFilters() > 0}>
-            <span class="badge-accent">{activeFilters()}</span>
-          </Show>
-        </button>
-      </div>
 
       {/* Overlay filter panel (Phase D): Direction + Category chip rows + 1–5 priority,
           AND-combined — the intention list is retired from this surface; categories are
@@ -495,7 +393,7 @@ export function Calendar() {
             type="button"
             onClick={() => setOverlayColorful((c) => !c)}
             class="btn-ghost text-xs gap-1.5 self-start"
-            classList={{ 'text-accent-light': overlayColorful() }}
+            classList={{ 'text-accent-ink': overlayColorful() }}
             title="Toggle brand vs per-tag chip colours"
           >
             <Palette size={13} /> {overlayColorful() ? 'Colourful' : 'Brand'} chips
@@ -527,45 +425,6 @@ export function Calendar() {
         </div>
       </Show>
 
-      {/* Day-type assignment. Day view targets its single unambiguous date (the anchor).
-          Week/month views show the same control once a date is selected (click a week
-          day-header or a month cell's date number). */}
-      <Show when={view() === 'day'}>
-        <div class="mb-3 p-3 rounded-lg border border-surface-700/60 bg-surface-800">
-          <DayTypeControl date={anchor()} hideEditWindows />
-        </div>
-      </Show>
-      {/* The unselected state is a HINT, not a control, and on a 640px-tall phone it cost
-          ~90px of the grid it is pointing at. It stays on md+; the affordance it describes
-          (clicking a day header) is unchanged, and the panel returns the moment a date is
-          selected — at any width. */}
-      <Show when={view() !== 'day'}>
-        <div
-          class="mb-3 p-3 rounded-lg border border-surface-700/60 bg-surface-800"
-          classList={{ 'hidden md:block': !dayTypeDate() }}
-        >
-          <Show
-            when={dayTypeDate()}
-            fallback={
-              <p class="text-xs text-slate-500">
-                Select a date {view() === 'week' ? '(click a day header)' : "(click a cell's date)"} to set its day type.
-              </p>
-            }
-          >
-            {(d) => (
-              <>
-                <div class="mb-2 text-[11px] uppercase tracking-wide text-slate-500">
-                  {new Date(d() + 'T12:00:00Z').toLocaleDateString('en-US', {
-                    weekday: 'long', month: 'long', day: 'numeric',
-                  })}
-                </div>
-                <DayTypeControl date={d()} hideEditWindows />
-              </>
-            )}
-          </Show>
-        </div>
-      </Show>
-
       {/* Phase 7 — stranded tasks + the confirmed reflow. Sits right under the
           day-type control, because changing that is what strands them. */}
       <Show when={dayTypeDate()}>
@@ -581,7 +440,88 @@ export function Calendar() {
         />
       </Show>
 
-      <div class="flex-1 overflow-hidden min-h-0">
+      <div class="flex-1 min-h-0 rounded-xl border border-surface-700 bg-surface-800 overflow-hidden flex flex-col">
+        <div class="flex items-center justify-between gap-3 p-2 border-b border-surface-700/70 flex-wrap">
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex bg-surface-800 rounded-lg p-0.5 border border-surface-700/60">
+              <For each={views}>
+                {(v) => (
+                  <button
+                    onClick={() => setView(v)}
+                    class="px-3 py-1 rounded-md text-xs font-medium capitalize transition-colors"
+                    classList={{
+                      'bg-primary text-primary-foreground': view() === v,
+                      'text-muted-foreground hover:text-foreground': view() !== v,
+                    }}
+                  >
+                    {v}
+                  </button>
+                )}
+              </For>
+            </div>
+            <Show when={view() === 'week' || view() === 'month'}>
+              <button
+                onClick={() => setShowReview((s) => !s)}
+                class="btn-ghost text-xs gap-1"
+                classList={{ 'text-primary': showReview() }}
+                aria-label={`Toggle ${view() === 'week' ? 'weekly' : 'monthly'} review panel`}
+                title={`Toggle ${view() === 'week' ? 'weekly' : 'monthly'} review panel`}
+              >
+                <ClipboardList size={13} /> <span class="hidden sm:inline">Review</span>
+              </button>
+            </Show>
+          </div>
+          <Show when={dayTypeDate()} fallback={
+            <span class="ml-auto hidden text-xs text-muted-foreground md:block">
+              Select a date to choose its window
+            </span>
+          }>
+            {(date) => (
+              <div class="ml-auto">
+                <DayTypeControl date={date()} hideEditWindows label="Window" />
+              </div>
+            )}
+          </Show>
+        </div>
+        <div class="flex items-center gap-x-2 gap-y-2 p-2 border-b border-surface-700/70 flex-wrap">
+          <button type="button" onClick={() => shift(-1)} class="btn-icon" aria-label="Previous date range"><ChevronLeft size={15} /></button>
+          <button type="button" onClick={() => shift(1)} class="btn-icon" aria-label="Next date range"><ChevronRight size={15} /></button>
+          <button onClick={goToday} class="btn-ghost text-xs" title="Jump to today's date">Go to today</button>
+          <span class="text-sm font-medium text-slate-300 whitespace-nowrap mr-auto">{rangeLabel()}</span>
+          <button
+            type="button"
+            aria-pressed={calendarEventsOnly()}
+            onClick={() => setCalendarEventsOnly((v) => !v)}
+            class="btn-ghost text-xs gap-1"
+            classList={{ 'text-accent-ink': calendarEventsOnly() }}
+            title={calendarEventsOnly() ? 'Show all blocks' : 'Show events only'}
+          >
+            <Show when={calendarEventsOnly()} fallback={<CalendarCheck size={13} />}><CalendarClock size={13} /></Show>
+            <span class="hidden sm:inline">{calendarEventsOnly() ? 'Events only' : 'All blocks'}</span>
+          </button>
+          <button
+            onClick={() => setShowFilters((s) => !s)}
+            class="btn-ghost text-xs gap-1"
+            classList={{ 'text-accent-ink': activeFilters() > 0 }}
+            aria-label="Overlays"
+            title="Toggle the overlay filters"
+          >
+            <Filter size={13} /><span class="hidden sm:inline">Overlays</span>
+            <Show when={activeFilters() > 0}><span class="badge-accent">{activeFilters()}</span></Show>
+          </button>
+          {/* Native shells open a share sheet; browsers download the same calendar file. */}
+          <Show when={isCapacitorShell()}>
+            <button type="button" onClick={exportCalendarRange} class="btn-ghost text-xs gap-1" aria-label="Export this range as an .ics calendar file" title="Share this range as an .ics calendar file">
+              <Download size={13} /><span class="hidden sm:inline">Export</span>
+            </button>
+          </Show>
+          <Show when={!isCapacitorShell()}>
+            <a href={exportHref()} download="" class="btn-ghost text-xs gap-1" aria-label="Export this range as an .ics calendar file" title="Download this range as an .ics calendar file">
+              <Download size={13} /><span class="hidden sm:inline">Export</span>
+            </a>
+          </Show>
+        </div>
+        <div class="flex-1 overflow-hidden min-h-0">
         <CalendarGrid
           view={view()}
           days={gridDays()}
@@ -619,6 +559,7 @@ export function Calendar() {
             setElementModal({ open: true, mode: 'add', kind: 'task', prefill: { day, start } });
           }}
         />
+        </div>
       </div>
     </div>
   );

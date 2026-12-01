@@ -255,8 +255,8 @@ export const schedulingPrefs = sqliteTable('scheduling_prefs', {
   // Trust dial (0070) — the 3-state automation Setting that replaced the 0052
   // auto_mode toggle (column dropped in 0123; the top-bar Suggest/Schedule toggle
   // now writes this dial: Schedule ⇔ 'hands_off', Suggest ⇔ 'balanced').
-  // AF-3 retired its auto-PROMOTE facet (possibles now promote at ingestion, except email,
-  // which waits for the owner: services/review-gate.ts); the dial governs ONLY
+  // AF-3 retired the trust dial's auto-PROMOTE facet (most possibles promote at ingestion;
+  // email and Companion Memory wait for the owner: services/review-gate.ts); the dial governs ONLY
   // auto-blocking and which ordering bands apply (agents/plan.ts), not planning_mode (0171):
   // 'cautious' | 'balanced' (no auto-block; the default) | 'hands_off' (auto-block
   // estimate-bearing promoted tasks).

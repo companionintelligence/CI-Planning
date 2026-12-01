@@ -1499,7 +1499,7 @@ export interface TrustPolicy {
  * the safe 'balanced' when prefs are absent (auto-block off — today's behavior).
  *
  * AF-3 retired the dial's auto-PROMOTE facet (the old `autoPromote`/`promoteThreshold`
- * fields): every possible_task except review-gated email (services/review-gate.ts) is now
+ * fields): every possible_task except review-gated sources (services/review-gate.ts) is now
  * promoted unconditionally at ingestion (services/possibles.ts promoteAllPending) and by the
  * nightly sweeper (agents/groom.ts). trust_mode governs auto-blocking and which ordering
  * bands apply (agents/plan.ts), not planning_mode (0171) — 'cautious'/'balanced' leave

@@ -251,7 +251,7 @@ export function TrialityMetricsTiles(props: { days: number }) {
           <div class="flex items-center justify-between">
             <span class="text-[9px] tracking-[0.1em] text-muted-foreground">LEARNED WEIGHTS</span>
             <Show when={m()!.weights}>
-              <button class="text-[10px] text-accent hover:underline" onClick={() => void resetLearning()}>
+              <button class="text-[10px] text-accent-ink hover:underline" onClick={() => void resetLearning()}>
                 Recompute from scratch
               </button>
             </Show>

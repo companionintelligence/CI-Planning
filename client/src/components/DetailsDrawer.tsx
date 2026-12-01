@@ -1251,7 +1251,7 @@ function SuggestionPanel(props: { possible: PossibleTask }) {
     (connections() ?? []).find((c) => c.provider === 'google' && c.status === 'connected')?.account;
   const responsible = () => (p().detected_people ?? []).filter((d) => d.role === 'responsible');
 
-  // Shared with SuggestionsSection's list row (stores/index.ts) — the same
+  // Shared with the Task Inbox row (stores/index.ts) — the same
   // suggestion can be open here AND listed there, and neither promote nor dismiss
   // is idempotent server-side, so an in-flight action on one surface must disable
   // the other rather than risk a duplicate task from a near-simultaneous click.
@@ -1936,13 +1936,13 @@ export function DetailsToggle() {
   return (
     <button
       type="button"
-      class="btn-icon btn-icon-strong details-toggle-button flex-shrink-0 min-w-9 min-h-9 justify-center"
+      class="btn-icon btn-icon-strong details-toggle-button flex-shrink-0 grid place-items-center"
       aria-expanded={detailsOpen()}
       aria-label={detailsOpen() ? 'Hide details drawer' : 'Show details drawer'}
       title={detailsOpen() ? 'Hide details drawer' : 'Show details drawer'}
       onClick={() => setDetailsOpen(!detailsOpen())}
     >
-      <PanelRight size={18} />
+      <PanelRight size={13} />
     </button>
   );
 }

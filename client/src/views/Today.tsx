@@ -33,8 +33,14 @@ export function Today() {
   const [reflections, { refetch: refetchReflections }] = createResource(selectedDay, (date) => api.reflections.get(date));
   const note = () => reflections()?.note ?? null;
   const [editingNote, setEditingNote] = createSignal(false);
+  const [dayControlsOpen, setDayControlsOpen] = createSignal(false);
   const [directionFilterOpen, setDirectionFilterOpen] = createSignal(false);
   const [noteDraft, setNoteDraft] = createSignal('');
+  onMount(() => {
+    const open = () => setDayControlsOpen(true);
+    window.addEventListener('planning:open-day-controls', open);
+    onCleanup(() => window.removeEventListener('planning:open-day-controls', open));
+  });
   function startEditNote() {
     setNoteDraft(note()?.body ?? '');
     setEditingNote(true);
@@ -181,21 +187,26 @@ export function Today() {
           UI-comments 2026-07-20) — ElementWizard's header now hosts it as a
           parse→preview→approve line, with voice. */}
 
-      {/* Day-stars tally — relocated up here (UI backlog request), directly below
-          the top bar's Suggest/Schedule toggle instead of buried in the day card. */}
-      <div class="flex items-center justify-between gap-2">
-        <DayStarsRow date={selectedDay()} />
-        <div class="flex items-center justify-end gap-1.5 md:hidden">
-          <button ref={dueMobileTrigger} onClick={() => setDueOpen(true)} class="btn-icon relative" classList={{ 'text-destructive': dueBadgeCount() > 0, 'text-muted-foreground': dueBadgeCount() === 0 }} title="Due — deadlines for this day" aria-label="Due — deadlines for this day">
-            <CalendarClock size={16} />
-            <Show when={dueBadgeCount() > 0}><span class="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-[3px] rounded-sm bg-destructive text-[9px] leading-[14px] text-white text-center font-semibold">{dueBadgeCount()}</span></Show>
-          </button>
-          <BriefMenu date={selectedDay()} />
-          <FocusMenu date={selectedDay()} />
-          <button onClick={startEditNote} class="btn-icon" classList={{ 'text-primary': !!note(), 'text-muted-foreground': !note() }} title={note() ? 'Edit day note' : 'Add a note for the day'} aria-label={note() ? 'Edit day note' : 'Add a note for the day'}><NotebookPen size={16} fill={note() ? 'currentColor' : 'none'} /></button>
-          <Show when={currentFocusBlock()}><button onClick={() => setFocusOpen(true)} class="btn-icon text-primary" title="Enter the Focus Ritual for the block in progress" aria-label="Enter the Focus Ritual for the block in progress"><Zap size={16} /></button></Show>
+      <Show when={dayControlsOpen()}>
+        <div class="fixed right-5 bottom-36 md:bottom-20 z-40 w-[min(22rem,calc(100vw-2.5rem))] max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-xl border border-primary/40 bg-surface-800 p-3 shadow-2xl" role="group" aria-label="Day controls">
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+            <DayStarsRow date={selectedDay()} />
+              <button class="btn-icon" aria-label="Close day controls" title="Close day controls" onClick={() => setDayControlsOpen(false)}><X size={14} /></button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <button ref={(el) => { dueMobileTrigger = el; dueDesktopTrigger = el; }} onClick={() => setDueOpen(true)} class="btn-icon relative" classList={{ 'text-destructive': dueBadgeCount() > 0, 'text-muted-foreground': dueBadgeCount() === 0 }} title="Due — deadlines for this day" aria-label="Due — deadlines for this day">
+                <CalendarClock size={16} />
+                <Show when={dueBadgeCount() > 0}><span class="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-[3px] rounded-sm bg-destructive text-[9px] leading-[14px] text-white text-center font-semibold">{dueBadgeCount()}</span></Show>
+              </button>
+              <BriefMenu date={selectedDay()} />
+              <FocusMenu date={selectedDay()} />
+              <button onClick={startEditNote} class="btn-icon" classList={{ 'text-primary': !!note(), 'text-muted-foreground': !note() }} title={note() ? 'Edit day note' : 'Add a note for the day'} aria-label={note() ? 'Edit day note' : 'Add a note for the day'}><NotebookPen size={16} fill={note() ? 'currentColor' : 'none'} /></button>
+              <Show when={currentFocusBlock()}><button onClick={() => setFocusOpen(true)} class="btn-icon text-primary" title="Enter the Focus Ritual for the block in progress" aria-label="Enter the Focus Ritual for the block in progress"><Zap size={16} /></button></Show>
+            </div>
+          </div>
         </div>
-      </div>
+      </Show>
 
       {/* Day Overview — uncontained date controls and day actions, matching the
           Calendar view's open header treatment. */}
@@ -215,64 +226,6 @@ export function Today() {
               <button id="today-direction-filter-trigger" type="button" class="btn-icon flex-shrink-0" aria-label="Filter directions" title="Filter directions" aria-expanded={directionFilterOpen()} onClick={() => setDirectionFilterOpen((open) => !open)}><ListFilter size={15} /></button>
               <Show when={!isToday()}>
                 <button onClick={() => setSelectedDay(today())} class="text-xs text-primary hover:underline ml-1">Jump to today</button>
-              </Show>
-            </div>
-          </div>
-          {/* Right column, aligned with the date. The shared shell FAB handles Add
-              at the same bottom-right position used by the other mobile views. */}
-          <div class="ml-auto hidden w-full flex-shrink-0 self-start md:flex md:w-auto">
-            <div class="flex min-w-0 flex-1 flex-col items-stretch gap-2 md:flex-none md:items-start">
-              <div class="flex items-center justify-end gap-1.5">
-                {/* Due — was an always-open card; now a button + popup modal. */}
-                <button
-                  ref={dueDesktopTrigger}
-                  onClick={() => setDueOpen(true)}
-                  class="btn-icon relative"
-                  classList={{ 'text-destructive': dueBadgeCount() > 0, 'text-muted-foreground': dueBadgeCount() === 0 }}
-                  title="Due — deadlines for this day"
-                >
-                  <CalendarClock size={16} />
-                  <Show when={dueBadgeCount() > 0}>
-                    <span class="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-[3px] rounded-sm bg-destructive text-[9px] leading-[14px] text-white text-center font-semibold">
-                      {dueBadgeCount()}
-                    </span>
-                  </Show>
-                </button>
-                {/* Today's Brief — popover (same idiom as Focus). */}
-                <BriefMenu date={selectedDay()} />
-                {/* Focus — bullseye popover: today & this-week focus. */}
-                <FocusMenu date={selectedDay()} />
-                {/* Day note. */}
-                <button
-                  onClick={startEditNote}
-                  class="btn-icon"
-                  classList={{ 'text-primary': !!note(), 'text-muted-foreground': !note() }}
-                  title={note() ? 'Edit day note' : 'Add a note for the day'}
-                >
-                  <NotebookPen size={16} fill={note() ? 'currentColor' : 'none'} />
-                </button>
-                {/* Focus Ritual entry — only while a block is in progress (Time-Sense). */}
-                <Show when={currentFocusBlock()}>
-                  <button onClick={() => setFocusOpen(true)} class="btn-ghost text-xs px-3 py-1.5 border border-primary/50 text-primary" title="Enter the Focus Ritual for the block in progress">
-                    <Zap size={13} /> Focus
-                  </button>
-                </Show>
-              </div>
-              {/* On phones, expand the capacity indicator alongside the icons so
-                  this group fills the space and stays right-aligned beside Add. */}
-              <Show when={!firstRun() && workdayMinutes() > 0}>
-                <div class="flex w-full items-center gap-2 md:hidden">
-                  <span class="text-[10px] tabular-nums text-muted-foreground whitespace-nowrap">
-                    {durationLabel(scheduledMinutes())} / {durationLabel(workdayMinutes())}
-                  </span>
-                  <div class="relative h-1.5 min-w-0 flex-1 rounded-sm bg-background border border-border overflow-hidden">
-                    <div
-                      class="absolute inset-y-0 left-0 rounded-sm bg-primary transition-all"
-                      classList={{ 'bg-amber-400': capacityPct() >= 70, 'bg-destructive': capacityPct() >= 90 }}
-                      style={{ width: `${capacityPct()}%` }}
-                    />
-                  </div>
-                </div>
               </Show>
             </div>
           </div>

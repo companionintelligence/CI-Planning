@@ -1,7 +1,8 @@
 import { createEffect, createSignal, For, Show, onCleanup, onMount, on } from 'solid-js';
-import { MessageCircle, Mic, Volume2, VolumeX, X } from 'lucide-solid';
+import { ListPlus, MessageCircle, Mic, Volume2, VolumeX, X } from 'lucide-solid';
 import { ModalSheet } from '../ui/index.js';
 import { MicButton } from './MicButton.js';
+import { BulkTaskAdd } from './BulkTaskAdd.js';
 import { api, type TaskAgentAction, type TaskAgentPlan, type TaskAgentScreenContext } from '../lib/api.js';
 import { refetchBlocks, refetchObjectives, refetchTasks, setElementModal } from '../stores/index.js';
 import { setActiveTask } from '../stores/selection.js';
@@ -20,6 +21,8 @@ export function TaskAgent(props: { open: boolean; onClose: () => void; screenCon
   const [error, setError] = createSignal('');
   const [voice, setVoice] = createSignal(typeof localStorage !== 'undefined' && localStorage.getItem('task-agent-speech') !== 'off');
   const [results, setResults] = createSignal<Result[]>([]);
+  const [bulkOpen, setBulkOpen] = createSignal(false);
+  const [bulkTasks, setBulkTasks] = createSignal<Array<{ title: string; estimated_minutes?: number; priority?: number; scheduled_for?: string; task_time?: string }>>([]);
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
   // iOS in-app browsers can expose webkitSpeechRecognition without delivering results.
   // Their keyboard dictation writes directly into the focused textarea instead.
@@ -81,9 +84,24 @@ export function TaskAgent(props: { open: boolean; onClose: () => void; screenCon
     setError('');
     try {
       const result = await api.taskAgent.plan(text, history, props.screenContext?.());
-      setMessages((previous) => [...previous, { role: 'assistant', text: result.reply }]);
-      if (result.actions.length) setPlan(result);
-      say(result.reply);
+      const onlyTaskCreation = result.actions.length > 0 && result.actions.every((action) => action.kind === 'create_task' || action.kind === 'create_tasks');
+      const createActions = result.actions.filter((action) => action.kind === 'create_task' || action.kind === 'create_tasks');
+      const suggestedTasks = createActions.flatMap((action) => action.kind === 'create_tasks'
+        ? action.tasks
+        : [{ title: action.title, priority: action.priority, scheduled_for: action.scheduled_for, task_time: action.task_time }]);
+      const canUseBulkReview = onlyTaskCreation && suggestedTasks.length > 1 &&
+        !createActions.some((action) => action.kind === 'create_tasks' && action.target_block_id);
+      if (canUseBulkReview) {
+        const reply = `I prepared ${suggestedTasks.length} tasks with suggested details. Review and edit each one before creating them.`;
+        setMessages((previous) => [...previous, { role: 'assistant', text: reply }]);
+        setBulkTasks(suggestedTasks);
+        setBulkOpen(true);
+        say(reply);
+      } else {
+        setMessages((previous) => [...previous, { role: 'assistant', text: result.reply }]);
+        if (result.actions.length) setPlan(result);
+        say(result.reply);
+      }
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   };
@@ -199,7 +217,9 @@ export function TaskAgent(props: { open: boolean; onClose: () => void; screenCon
     queueMicrotask(() => messageInput?.focus());
   };
 
-  return <ModalSheet
+  return <>
+  <Show when={!bulkOpen()}>
+  <ModalSheet
     open={props.open}
     title="Task assistant"
     ariaLabel="Task assistant"
@@ -211,6 +231,7 @@ export function TaskAgent(props: { open: boolean; onClose: () => void; screenCon
     dialogRef={(element) => { panel = element; }}
     header={<header class="flex flex-shrink-0 items-center justify-between gap-2 border-b border-border pb-2">
       <h2 class="font-semibold flex items-center gap-2"><MessageCircle size={18} /> Task assistant</h2><div class="flex items-center gap-1">
+        <button type="button" class="btn-ghost text-xs inline-flex items-center gap-1" onClick={() => setBulkOpen(true)} disabled={busy()}><ListPlus size={15} /> Bulk add</button>
         <Show when={canSpeak}><button class="btn-icon" aria-label={voice() ? 'Mute replies' : 'Speak replies'} aria-pressed={voice()} onClick={() => { const next = !voice(); setVoice(next); localStorage.setItem('task-agent-speech', next ? 'on' : 'off'); if (!next) window.speechSynthesis.cancel(); }}><Show when={voice()} fallback={<VolumeX size={17} />}><Volume2 size={17} /></Show></button></Show>
         <button class="btn-icon" aria-label="Close assistant" disabled={busy()} onClick={props.onClose}><X size={18} /></button>
       </div>
@@ -261,5 +282,12 @@ export function TaskAgent(props: { open: boolean; onClose: () => void; screenCon
       <div class="flex items-end gap-2"><textarea ref={messageInput} class="input flex-1 min-w-0 min-h-12 max-h-32" aria-label="Message the task assistant" placeholder={plan() ? 'What should I change?' : 'What would you like done?'} value={input()} disabled={busy()} onInput={(event) => setInput(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} /><Show when={ios} fallback={<MicButton title="Dictate your request" disabled={busy()} onTranscript={(text) => { setInput((value) => value ? `${value} ${text}` : text); setError(''); }} onError={setError} />}><button type="button" class="btn-icon" aria-label="Open keyboard for voice dictation" title="Use keyboard microphone" disabled={busy()} onClick={() => { messageInput.focus(); setError('Tap the microphone on your keyboard to dictate, then review the text and tap Send.'); }}><Mic size={17} /></button></Show><button class="btn-primary" disabled={!input().trim() || busy()} onClick={() => void send()}>Send</button></div>
       <p class="text-[11px] text-muted-foreground">{ios ? 'On iPhone, tap the mic above to open the keyboard. Review the text here before Send.' : 'Tap the mic to dictate. Review the text here before Send. Your browser’s speech service may send audio to its provider.'}</p>
     </div>
-  </ModalSheet>;
+  </ModalSheet>
+  </Show>
+  <Show when={bulkOpen()}><BulkTaskAdd
+    initialTasks={bulkTasks()}
+    onCreated={(count) => setMessages((previous) => [...previous, { role: 'assistant', text: `Created ${count} task${count === 1 ? '' : 's'}.` }])}
+    onClose={() => { setBulkOpen(false); setBulkTasks([]); }}
+  /></Show>
+  </>;
 }

@@ -147,8 +147,8 @@ token so the connector self-refreshes its CI-Server bearer:
   `memory_suggest` cron still runs its job-runner bookkeeping (a job_runs row logging the
   no-op) with the flag off — same as the ingest_gmail precedent; accepted in review.
 - All creds owner-scoped in `connection_tokens`; no global credential in the prod path.
-- Suggestion volume is suggest-only by default; hands-off auto-promotion inherits the
-  existing trust dial — no new autonomy surface.
+- Upcoming Memory events remain pending in the task inbox until the owner keeps or
+  dismisses them. Keeping one preserves its proposed event time on the created task.
 
 ## Tests (TDD per slice, repo convention)
 

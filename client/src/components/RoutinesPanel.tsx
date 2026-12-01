@@ -243,7 +243,7 @@ export function RoutinesPanel() {
           </For>
           <For each={routineChips(props.pattern).ghosts}>
             {(t) => (
-              <span class="text-[10px] px-1.5 py-0.5 rounded-sm border border-border/60 text-muted-foreground/80 flex-shrink-0" title="from member tasks">
+              <span class="text-[10px] px-1.5 py-0.5 rounded-sm border border-border/60 text-muted-foreground flex-shrink-0" title="from member tasks">
                 {t}
               </span>
             )}

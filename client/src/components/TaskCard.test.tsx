@@ -51,6 +51,7 @@ vi.mock('../stores/index.js', () => ({
   flightPlanTaskIds: () => new Set<string>(),
   scheduledByTaskId: () => new Set<string>(),
   texturesEnabled: () => true,
+  textureColorSource: () => 'category',
   categoryPrefs: () => ({ prefs: {} }), // Phase C: category-stripe colour lookup
 }));
 
@@ -74,7 +75,7 @@ describe('TaskCard — tag row (AF-11 → Phase C: categories are the visible se
   it('renders the L1 direction as a solid badge and CATEGORIES as ghost chips (intentions stay off the card)', () => {
     const t = { ...baseTask, categories: ['health', 'finance'] } as unknown as Task;
     const { container, getByLabelText } = render(() => <TaskCard task={t} />);
-    fireEvent.click(getByLabelText('Expand task'));
+    fireEvent.click(getByLabelText(/^Expand task: /));
     // Primary (level 1): solid badge with the # prefix — unchanged.
     const solid = [...container.querySelectorAll('.badge-neutral')].map((el) => el.textContent);
     expect(solid).toEqual(['#work']);
@@ -88,7 +89,7 @@ describe('TaskCard — tag row (AF-11 → Phase C: categories are the visible se
   it('renders category chips even when the task has NO level-1 direction (tags: [])', () => {
     const t = { ...baseTask, id: 't2', tags: [], secondary_tags: ['deep'], categories: ['health'] } as unknown as Task;
     const { container, getByLabelText } = render(() => <TaskCard task={t} />);
-    fireEvent.click(getByLabelText('Expand task'));
+    fireEvent.click(getByLabelText(/^Expand task: /));
     expect(container.querySelectorAll('.badge-neutral').length).toBe(0);
     const cats = [...container.querySelectorAll('[title="category"]')].map((el) => el.textContent?.trim());
     expect(cats).toEqual(['health']);
@@ -167,7 +168,7 @@ describe('TaskCard — archive checkbox un-does both archive states', () => {
 describe('TaskCard — "New objective" row in the objective picker (ENTITY-4)', () => {
   const openPicker = async (t: Task) => {
     const r = render(() => <TaskCard task={t} />);
-    fireEvent.click(r.getByLabelText('Expand task'));
+    fireEvent.click(r.getByLabelText(/^Expand task: /));
     (r.getByTitle('Add to objective') as HTMLButtonElement).click();
     // The tree resource is fetched lazily on open; wait for the loading state to clear.
     // Match the stem only — the sentence finishes differently per promotability.
@@ -252,5 +253,26 @@ describe('TaskCard mobile swipe actions', () => {
     gesture(card, 100, 110, 200);
     expect(api.flightPlan.addTask).not.toHaveBeenCalled();
     expect(card.style.transform).toBe('translateX(0px)');
+  });
+});
+
+describe('TaskCard — row actions name their task (accessibility audit finding 4)', () => {
+  it('the expand and done controls carry the task title, so a list of controls is unambiguous', () => {
+    const { getByRole } = render(() => <TaskCard task={baseTask} />);
+    const expand = getByRole('button', { name: 'Expand task: Write the spec' });
+    expect(getByRole('button', { name: 'Mark Write the spec done' })).toBeTruthy();
+    fireEvent.click(expand);
+    expect(getByRole('button', { name: 'Collapse task: Write the spec' })).toBeTruthy();
+  });
+
+  it('the objective, habit and routine toggles are named after the task and not drawn faded', () => {
+    const { getByRole, getByLabelText } = render(() => <TaskCard task={baseTask} />);
+    fireEvent.click(getByLabelText(/^Expand task: /));
+    for (const name of ['Add Write the spec to an objective', 'Make Write the spec a habit', 'Add Write the spec to a routine']) {
+      const btn = getByRole('button', { name });
+      // Enabled controls stay at full muted-foreground (≥ 4.5:1, theme-contrast.test.ts);
+      // alpha-reduced text is for disabled or decorative content only.
+      expect(btn.className).not.toMatch(/text-muted-foreground\/\d+/);
+    }
   });
 });

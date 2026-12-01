@@ -115,7 +115,7 @@ export function ObjectiveMenu(props: { task: Task; close: () => void }) {
             Hidden for the tasks the server refuses — an owner should never click a
             row we already know answers 422 not_promotable. */}
         <Show when={canPromote()}>
-          <button onClick={newObjectiveFromTask} class="w-full text-left px-3 py-1.5 text-sm text-accent-hi hover:bg-sidebar-accent border-t border-border mt-1 flex items-center gap-1"><Plus size={12} /> New objective</button>
+          <button onClick={newObjectiveFromTask} class="w-full text-left px-3 py-1.5 text-sm text-accent-ink hover:bg-sidebar-accent border-t border-border mt-1 flex items-center gap-1"><Plus size={12} /> New objective</button>
         </Show>
         {/* AF-10: no "Remove from objective" footer — with M:N links a single
             footer is ambiguous; each CHECKED row toggles ITS OWN link off. */}

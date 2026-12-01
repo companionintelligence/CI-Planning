@@ -9,6 +9,7 @@ import { httpError } from '../lib/http-error.js';
 import { writeAudit } from '../lib/audit.js';
 import { SCOPE_READ, SCOPE_WRITE } from '../lib/auth/types.js';
 import { base64url, s256 } from '../lib/auth/pkce.js';
+import { connectorState, connectorReturn } from '../lib/auth/nativeReturn.js';
 import { verifyOidcIdToken } from '../lib/auth/verifyOidcIdToken.js';
 import type { OidcDiscoveryDoc } from '../lib/auth/oidcDiscovery.js';
 import { ciportalConfigured, ssoLoginEnabled, ciportalEndpoints } from './auth.js';
@@ -29,8 +30,8 @@ const STATE_TTL_MS = 10 * 60 * 1000; // authorize redirects are short-lived (10 
 const TOKEN_EXCHANGE_TIMEOUT_MS = 10_000;
 
 /** Where the SPA settings page lives; the connector callback bounces back here. */
-function settingsRedirect(query: string): string {
-  return `/settings?${query}`;
+function settingsRedirect(query: string, state?: string): string {
+  return connectorReturn(state, query, "");
 }
 
 /**
@@ -167,7 +168,7 @@ export function memoryRouter() {
       .run(MEMORY_PROVIDER, new Date().toISOString(), owner);
 
     const codeVerifier = base64url(randomBytes(64)); // ~86 chars (within 43–128)
-    const state = base64url(randomBytes(32));
+    const state = connectorState(ctx.query.native === '1', base64url(randomBytes(32)));
     const nonce = base64url(randomBytes(32));
     const scopes = memoryConnectorScopes();
     const redirectUri = config.ciportal.memoryRedirectUri;
@@ -219,7 +220,7 @@ export function memoryRouter() {
 
     if (error) {
       logger.warn('memory CI-Portal callback provider error', { error });
-      ctx.redirect(settingsRedirect(`memory=error&reason=${encodeURIComponent(error)}`));
+      ctx.redirect(settingsRedirect(`memory=error&reason=${encodeURIComponent(error)}`, state));
       return;
     }
     if (!state || !code) {
@@ -275,13 +276,13 @@ export function memoryRouter() {
       });
       if (!res.ok) {
         logger.warn('memory CI-Portal token exchange failed', { status: res.status });
-        ctx.redirect(settingsRedirect('memory=error&reason=token_exchange_failed'));
+        ctx.redirect(settingsRedirect('memory=error&reason=token_exchange_failed', state));
         return;
       }
       tok = (await res.json()) as PortalTokenResponse;
     } catch (err) {
       logger.error('memory CI-Portal token exchange error', { err: (err as Error).message });
-      ctx.redirect(settingsRedirect('memory=error&reason=token_exchange_error'));
+      ctx.redirect(settingsRedirect('memory=error&reason=token_exchange_error', state));
       return;
     }
 
@@ -289,11 +290,11 @@ export function memoryRouter() {
     // a refresh token, or the connector can't self-refresh and would silently die in ~1h.
     // Report each missing piece distinctly so a broken grant is diagnosable.
     if (!tok.access_token) {
-      ctx.redirect(settingsRedirect('memory=error&reason=no_access_token'));
+      ctx.redirect(settingsRedirect('memory=error&reason=no_access_token', state));
       return;
     }
     if (!tok.refresh_token) {
-      ctx.redirect(settingsRedirect('memory=error&reason=no_refresh_token'));
+      ctx.redirect(settingsRedirect('memory=error&reason=no_refresh_token', state));
       return;
     }
 
@@ -301,7 +302,7 @@ export function memoryRouter() {
     // nonce is enforced (we minted one for this flow), so a token from any other flow
     // can't be spliced in. Validate `iss` against the discovery doc's issuer.
     if (!tok.id_token) {
-      ctx.redirect(settingsRedirect('memory=error&reason=no_id_token'));
+      ctx.redirect(settingsRedirect('memory=error&reason=no_id_token', state));
       return;
     }
     const claims = await verifyOidcIdToken(tok.id_token, {
@@ -311,7 +312,7 @@ export function memoryRouter() {
       expectedNonce: row.nonce,
     });
     if (!claims || typeof claims.sub !== 'string' || !claims.sub) {
-      ctx.redirect(settingsRedirect('memory=error&reason=invalid_id_token'));
+      ctx.redirect(settingsRedirect('memory=error&reason=invalid_id_token', state));
       return;
     }
 
@@ -323,7 +324,7 @@ export function memoryRouter() {
       .get<{ external_subject: string | null }>(row.owner_id, SYSTEM_OWNER_ID);
     if (ownerRow?.external_subject && ownerRow.external_subject !== claims.sub) {
       logger.warn('memory CI-Portal connect rejected: subject mismatch', { owner: row.owner_id });
-      ctx.redirect(settingsRedirect('memory=error&reason=subject_mismatch'));
+      ctx.redirect(settingsRedirect('memory=error&reason=subject_mismatch', state));
       return;
     }
 
@@ -340,13 +341,13 @@ export function memoryRouter() {
       logger.warn('memory CI-Portal connect rejected: connection already bound to another subject', {
         owner: row.owner_id,
       });
-      ctx.redirect(settingsRedirect('memory=error&reason=already_bound_disconnect_first'));
+      ctx.redirect(settingsRedirect('memory=error&reason=already_bound_disconnect_first', state));
       return;
     }
 
     const url = config.memory.serverUrl;
     if (!url) {
-      ctx.redirect(settingsRedirect('memory=error&reason=ci_server_url_unset'));
+      ctx.redirect(settingsRedirect('memory=error&reason=ci_server_url_unset', state));
       return;
     }
     const expiresAt = new Date(Date.now() + (tok.expires_in ?? 3600) * 1000).toISOString();
@@ -374,14 +375,14 @@ export function memoryRouter() {
     } catch (err) {
       // Almost always a missing/short CP_KEK_B64 — never leak the key.
       logger.error('memory CI-Portal connect: could not store connection', { err: (err as Error).message });
-      ctx.redirect(settingsRedirect('memory=error&reason=store_failed'));
+      ctx.redirect(settingsRedirect('memory=error&reason=store_failed', state));
       return;
     }
     await store().prepare(`UPDATE scheduling_prefs SET memory_account = ? WHERE owner_id = ?`).run(account, row.owner_id);
     writeAudit({ ownerId: row.owner_id, actor: 'owner', action: 'connect', entity: 'memory:ci_portal' });
 
     logger.info('memory CI-Portal connection established', { owner: row.owner_id });
-    ctx.redirect(settingsRedirect('memory=connected'));
+    ctx.redirect(settingsRedirect('memory=connected', state));
   });
 
   // POST /api/memory/suggest — manual AA1 trigger (testing/UX "pull now"). Same

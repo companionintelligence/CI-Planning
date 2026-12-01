@@ -13,17 +13,15 @@ import {
 import { memoryConnectorAvailable, memoryWindowMs } from '../services/memory.js';
 import { CONFIDENCE_FLOOR } from '../services/calibration.js';
 import { upsertPossible } from './ingest.js';
-import { promoteAllPending } from '../services/possibles.js';
 import type { ExtractedTask } from './extract.js';
+import { broadcast } from '../routes/sse.js';
 
 /**
  * Phase AA · AA1 — memory suggestion agent. Pulls the owner's upcoming CI-Server
  * memory graph (events + participants) over `scheduling_prefs.memory_window_days`
  * (0147; default 2 = the 48h this agent used to hardcode) and stages candidate tasks
- * as possible_tasks
- * via the existing `upsertPossible()` seam. AF-3: at the end of each run the batch is
- * auto-promoted (`promoteAllPending`) — every staged suggestion becomes a real task
- * immediately; possible_tasks remains as the dedup/audit trail.
+ * as possible_tasks via the existing `upsertPossible()` seam. Suggestions remain pending
+ * until the owner keeps them in the task inbox or dismisses them.
  *
  * Phase AB · AB2 — suggestions MIRROR the event: title = the event name, start
  * intent (proposed_scheduled_for/task_time) = the event start in the owner's
@@ -55,13 +53,11 @@ export interface MemorySuggestResult {
   updated: number;
   skippedDismissed: number;
   skippedCap: number;
-  /** AF-3: pending possibles auto-promoted into tasks at the end of this run. */
+  /** Kept for API compatibility; memory suggestions now require inbox approval. */
   promoted: number;
-  /** AF-CU1: possibles the batch's inline semantic dedupe marked 'duplicate' — count
-   *  parity with IngestResult so `created > promoted` runs are explainable. */
+  /** Retained for response compatibility; review-gated Memory suggestions are not auto-deduped. */
   duplicates: number;
-  /** AF-CU1: possibles whose promote threw (poison isolation) — left pending for the
-   *  nightly sweeper / manual triage. */
+  /** Retained for response compatibility; Memory suggestions are not auto-promoted. */
   failed: number;
 }
 
@@ -254,14 +250,13 @@ Respond ONLY with JSON in exactly this shape:
 
 /**
  * Run one suggestion pass for the current owner. Returns 'flag_off' / 'unavailable'
- * without touching the DB when gated; otherwise stages possibles and auto-promotes
- * the batch (AF-3), reporting counts. `opts.polish`: false disables the LLM pass
- * (deterministic tests); a function injects a custom polisher. `opts.embedFn` is
- * threaded to the inline dedupe inside promoteAllPending (same injectable-for-tests
- * idiom as dedupePossibles — avoids cross-file module mocks).
+ * without touching the DB when gated; otherwise stages reviewable possibles.
+ * `opts.polish`: false disables the LLM pass
+ * (deterministic tests); a function injects a custom polisher. `opts.embedFn` remains
+ * accepted for API compatibility; Memory suggestions now wait for inbox review.
  */
 export async function suggestFromMemory(
-  opts: { polish?: PolishFn | false; embedFn?: (text: string) => Promise<number[]> } = {},
+  opts: { polish?: PolishFn | false } = {},
 ): Promise<MemorySuggestResult> {
   const owner = currentOwnerId();
   if (!(await pullEnabled(owner))) return skipped('flag_off');
@@ -359,13 +354,13 @@ export async function suggestFromMemory(
     }
   }
 
-  // AF-3: auto-promote the batch (dedupe → promote ALL of this owner's pending
-  // possibles) — the accepted suggestion becomes a real task with no Inbox stop; the
-  // start intent places its block at the event time via the AB1 hook inside.
-  const batch = await promoteAllPending(owner, { embedFn: opts.embedFn });
-  result.promoted = batch.promoted;
-  result.duplicates = batch.duplicates;
-  result.failed = batch.failed;
+  if (result.created > 0 || result.updated > 0) {
+    broadcast(owner, 'possible:suggested', {
+      count: result.created,
+      updated: result.updated,
+      source: MEMORY_SOURCE_KIND,
+    });
+  }
 
   logger.info('memory suggest done', { ...result });
   return result;

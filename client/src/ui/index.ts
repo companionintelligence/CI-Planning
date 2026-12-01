@@ -7,6 +7,7 @@ export {
   FormField,
   Modal,
   ModalSheet,
+  createModalFocus,
   PageHeader,
   Sheet,
   Toolbar,

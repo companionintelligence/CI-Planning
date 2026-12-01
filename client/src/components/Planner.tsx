@@ -599,6 +599,7 @@ function PlannerChip(props: { placed: Placed; day: string; nowISO: () => string;
           classList={{ 'bg-card border-muted-foreground': !completed(), 'border-transparent': completed() }}
           style={completed() ? { background: color() } : {}}
           title={completed() ? 'Mark not done' : 'Mark done'}
+          aria-label={completed() ? `Mark ${task()?.title ?? b().title} not done` : `Mark ${task()?.title ?? b().title} done`}
           onPointerDown={(ev) => ev.stopPropagation()}
           onClick={(ev) => { ev.stopPropagation(); void setDone(!completed()); }}
         >
@@ -1217,9 +1218,7 @@ export function Planner(props: { taskLookup?: (id: string) => Task | undefined }
             <PlannerEntityCard day={day()} state={axisState} onRequestDeletePlan={requestDeletePlan} />
             <Show when={chips().length === 0 && containers().length === 0}>
               <div class="absolute left-0 right-0 text-center text-sm text-muted-foreground px-4 pointer-events-none" style={{ top: `${axisYOf(9 * 60, axisState(), PX_PER_MIN)}px` }}>
-                Nothing planned yet — <span class="text-primary font-medium">click an empty slot</span> to add a block,
-                drag a flight-plan task onto a time, or stage items and hit
-                <span class="text-primary font-medium"> Schedule</span>.
+                Nothing planned!
               </div>
             </Show>
           </div>

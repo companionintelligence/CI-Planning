@@ -1622,7 +1622,7 @@ export function ElementWizard() {
                   />
                   <div class="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
                     <Show when={!taskSearchMode() && nlLlm()}>
-                      <span title="Parsed with AI enrichment"><Sparkles size={11} class="text-accent-light" /></span>
+                      <span title="Parsed with AI enrichment"><Sparkles size={11} class="text-accent-ink" /></span>
                     </Show>
                     <Show when={!taskSearchMode()}>
                       <MicButton
@@ -2018,7 +2018,7 @@ export function ElementWizard() {
                                 classList={{
                                   'bg-primary text-primary-foreground font-bold': selected(),
                                   'text-foreground hover:bg-sidebar-accent': !selected() && inMonth(),
-                                  'text-muted-foreground/40 hover:bg-sidebar-accent': !selected() && !inMonth(),
+                                  'text-muted-foreground hover:bg-sidebar-accent': !selected() && !inMonth(),
                                   'ring-1 ring-primary/50': !selected() && d === localISODate(),
                                 }}>
                                 {Number(d.slice(8, 10))}
@@ -2111,7 +2111,7 @@ export function ElementWizard() {
                     {/* hour gridlines */}
                     <For each={HOUR_LINES}>
                       {(h) => (
-                        <div class="absolute left-0 right-0 border-t border-border/40 text-[9px] text-muted-foreground/60 pl-1 pointer-events-none"
+                        <div class="absolute left-0 right-0 border-t border-border/40 text-[9px] text-muted-foreground pl-1 pointer-events-none"
                           style={{ top: `${h.frac * 100}%` }}>{h.label}</div>
                       )}
                     </For>

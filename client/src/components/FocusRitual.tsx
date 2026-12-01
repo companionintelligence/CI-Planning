@@ -6,6 +6,7 @@ import { tasks, taskOf, refetchTasks, refetchBlocks, showToast, prefs, tags, pat
 import { resolveFocusTint } from '../lib/focus-appearance.js';
 import { focusState, focusCues, overrunNote, type Cue } from '../lib/focus.js';
 import { FocusSurface } from './FocusSurface.js';
+import { createModalFocus } from '../ui/index.js';
 
 /**
  * Phase Z · Z3b (Time-Sense) — the Focus Ritual screen.
@@ -193,9 +194,23 @@ export function FocusRitual(props: { block: Block; next?: Block | null; onClose:
     });
   });
 
+  let surface: HTMLDivElement | undefined;
+  const trapTab = createModalFocus(() => surface);
+
   return (
     <Portal>
-      <div class="fixed inset-0 z-[1100]" role="dialog" aria-label="Focus">
+      {/* Full-screen modal (accessibility audit finding 3): aria-modal hides the app
+          behind it from assistive tech, createModalFocus moves focus in on open, keeps
+          Tab inside and returns focus on exit; Escape exits via the window handler above. */}
+      <div
+        ref={surface}
+        class="fixed inset-0 z-[1100] focus:outline-none"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Focus session: ${props.block.title}`}
+        tabindex="-1"
+        onKeyDown={trapTab}
+      >
         <FocusSurface
           style={focusAppearance().style}
           class="h-full w-full focus-enter"
@@ -213,8 +228,8 @@ export function FocusRitual(props: { block: Block; next?: Block | null; onClose:
                is never an invisible-but-focusable control. */
             <div class="focus-chrome absolute top-4 right-4 z-[4] flex items-center gap-2" data-shown={chromeShown()}>
               <span class="hidden sm:inline text-[11px] text-muted-foreground">Esc to leave</span>
-              <button class="btn-icon opacity-70 hover:opacity-100" onClick={() => exit()} title="Leave focus (Esc)">
-                <X size={18} />
+              <button type="button" class="btn-icon" onClick={() => exit()} title="Leave focus (Esc)" aria-label="Leave focus session">
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
           }

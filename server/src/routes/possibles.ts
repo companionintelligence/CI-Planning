@@ -3,9 +3,10 @@ import { broadcast } from './sse.js';
 import { logger } from '../lib/logger.js';
 import { toApiList, taskToApi } from '../lib/serialize.js';
 import { currentOwnerId } from '../lib/context.js';
-import { listPossibles, promotePossible, dismissPossible, detectedPeopleByPossible } from '../services/possibles.js';
+import { listPossibles, promotePossible, mergePossible, dismissPossible, detectedPeopleByPossible } from '../services/possibles.js';
 import { requiresReview } from '../services/review-gate.js';
 import { autoScheduleOnIngest, placeStartAnchoredTask } from '../engine/autoplan.js';
+import { stage } from '../services/flight-plan.js';
 
 /**
  * Possible-task inbox (ingest-produced items awaiting promote/dismiss). Phase W (Decision
@@ -22,8 +23,8 @@ export function possiblesRouter() {
   const router = new Router();
 
   // GET /api/possible-tasks[?review=1]
-  // `review=1` narrows to the review-gated sources (email) — the queue the client's
-  // suggestions surface renders. Without it the response is unchanged, so every
+  // `review=1` narrows to the review-gated sources (email and Companion Memory) — the
+  // queue the client's task inbox renders. Without it the response is unchanged, so every
   // existing consumer (and the characterization snapshot) sees exactly what it did.
   //
   // Also excludes fixture-sourced rows (agents/ingest.ts stamps source_payload.fixture
@@ -52,7 +53,50 @@ export function possiblesRouter() {
   router.post('/api/possible-tasks/:id/promote', async (ctx) => {
     const owner = currentOwnerId();
     const id = ctx.params.id;
-    const overrides = (ctx.request.body ?? {}) as Partial<{ title: string; due_at: string; priority: number }>;
+    const body = (ctx.request.body ?? {}) as Partial<{
+      mode: 'task' | 'flight_plan' | 'schedule' | 'someday';
+      title: string;
+      due_at: string | null;
+      priority: number;
+      estimated_minutes: number | null;
+      scheduled_for: string | null;
+      task_time: string | null;
+    }>;
+    const explicitMode = body.mode !== undefined;
+    const mode = body.mode ?? 'task';
+    if (!['task', 'flight_plan', 'schedule', 'someday'].includes(mode)) {
+      ctx.status = 422;
+      ctx.body = { error: 'mode must be task, flight_plan, schedule, or someday' };
+      return;
+    }
+    if (mode === 'schedule' && (!body.scheduled_for || !/^\d{4}-\d{2}-\d{2}$/.test(body.scheduled_for))) {
+      ctx.status = 422;
+      ctx.body = { error: 'scheduled_for must be a local date in YYYY-MM-DD format' };
+      return;
+    }
+    if (mode === 'schedule' && body.task_time != null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(body.task_time)) {
+      ctx.status = 422;
+      ctx.body = { error: 'task_time must use HH:mm format' };
+      return;
+    }
+    const overrides = {
+      title: body.title,
+      due_at: body.due_at,
+      priority: body.priority,
+      estimated_minutes: body.estimated_minutes,
+      scheduled_for: body.scheduled_for,
+      task_time: body.task_time,
+    };
+    if (mode === 'flight_plan') {
+      overrides.scheduled_for = null;
+      overrides.task_time = null;
+    } else if (mode === 'someday') {
+      overrides.due_at = null;
+      overrides.scheduled_for = null;
+      overrides.task_time = null;
+      overrides.estimated_minutes = null;
+      overrides.priority = 5;
+    }
     const res = await promotePossible(owner, id, overrides);
     if (!res.ok) { ctx.status = 404; ctx.body = { error: 'not found' }; return; }
     const out = taskToApi(res.task);
@@ -62,16 +106,43 @@ export function possiblesRouter() {
     // it in ANY trust mode (the user/suggestion stated the day — honoring it is not
     // engine autonomy); a start-less task keeps the TM-5 trust-gated hands-off
     // auto-block (estimate-bearing only; no-op in Cautious/Balanced).
+    let flightPlanAdded = false;
+    if (mode === 'flight_plan') {
+      const staged = await stage(owner, { taskId: res.taskId });
+      if (staged.ok) {
+        flightPlanAdded = true;
+        broadcast(owner, 'flight_plan:updated', { added: staged.added });
+      } else {
+        logger.warn('promote: task created but flight-plan staging failed', { owner, taskId: res.taskId, reason: staged.error });
+      }
+    }
+    let placement: Awaited<ReturnType<typeof placeStartAnchoredTask>> | undefined;
     try {
-      if (res.task.scheduledFor) await placeStartAnchoredTask(owner, res.taskId);
-      else await autoScheduleOnIngest(owner, { requireEstimate: true });
+      if (res.task.scheduledFor) placement = await placeStartAnchoredTask(owner, res.taskId);
+      else if (mode === 'task') await autoScheduleOnIngest(owner, { requireEstimate: true });
     } catch (err) {
       // Best-effort — promote already succeeded; surface the reason so a placement
       // regression is diagnosable rather than silently invisible.
       logger.warn('promote: post-promote placement failed', { owner, taskId: res.taskId, err: (err as Error).message });
     }
     ctx.status = 201;
-    ctx.body = { task: out };
+    ctx.body = explicitMode ? { task: out, flight_plan_added: flightPlanAdded, placement } : { task: out };
+  });
+
+  // POST /api/possible-tasks/:id/merge — explicitly merge a suggestion into an
+  // existing task selected by the owner. The merge service preserves the existing
+  // task's status, title, schedule, and calendar placement.
+  router.post('/api/possible-tasks/:id/merge', async (ctx) => {
+    const owner = currentOwnerId();
+    const id = ctx.params.id;
+    const body = (ctx.request.body ?? {}) as { task_id?: string };
+    if (!body.task_id) { ctx.status = 400; ctx.body = { error: 'task_id is required' }; return; }
+    const res = await mergePossible(owner, id, body.task_id);
+    if (!res.ok) { ctx.status = 404; ctx.body = { error: 'possible task or active task not found' }; return; }
+    const task = taskToApi(res.task);
+    broadcast(owner, 'possible:promoted', { id, task });
+    broadcast(owner, 'task:updated', { id: res.taskId, task });
+    ctx.body = { task };
   });
 
   // POST /api/possible-tasks/:id/dismiss

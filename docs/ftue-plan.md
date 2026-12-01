@@ -29,12 +29,13 @@
 > | "Timezone defaults to UTC in Docker" (gap 7) | **Stale.** The wizard writes the browser's timezone and the client adopts it once; the Settings profile card shipped (#327). |
 > | "Work hours. `workday_start` / `workday_end` (default 09:00 to 18:00)" (§3 item 3, §5 Step 2) | **Gone.** Nothing reads those columns since mig 0156 (#583). Step 2 asks for wake and bed times, stored as the planner's collapse bounds in `view_prefs` (`OnboardingWizard.tsx:164-182`). |
 > | "There is no FTUE" (§1) | **False.** See the wave status above. Gap 3 is **closed**. |
-> | "the Inbox" review queue (§4, §5 Step 5, §6) | **Retired** (AF-3/AF-7). Suggestions are promoted on ingest and show up in the Tasks view's "New Today" section; only Gmail suggestions wait, in a "Suggested from email" section at the top of Tasks. |
+> | "the Inbox" review queue (§4, §5 Step 5, §6) | The standalone Inbox route was retired (AF-7). Review-gated Gmail and Companion Memory suggestions now appear in the top-bar task inbox; calendar/text suggestions continue to auto-promote into Tasks. |
 > | "the 06:30 cron" (§5 Step 9, §6) | **Stale.** `ingest_gmail` runs every 15 minutes and `ingest_gcal` every 30; the wizard runs a sync on demand. |
 >
 > Gaps **4–6** (auto-schedule click count, auto-promote/trust dial, auto-block policy) were
-> since addressed: Phase AF (AF-3) promotes every possible task on ingest and retired the
-> Inbox — except Gmail suggestions, which wait for approval (`services/review-gate.ts`) — and
+> since addressed: Phase AF (AF-3) promotes non-review-gated possible tasks on ingest and
+> retired the standalone Inbox. Gmail and Companion Memory suggestions wait for approval
+> (`services/review-gate.ts`) in the top-bar inbox, and
 > the trust dial (`scheduling_prefs.trust_mode`: Cautious · Balanced · Hands-off, set in step 7
 > of the wizard and from the top bar via `TrustModal.tsx`) now governs placement and ordering,
 > not promotion. Gap 8 (multi-account) still stands: the live client binds one Google account

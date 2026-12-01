@@ -11,6 +11,7 @@ import { verifyOidcIdToken, type OidcClaims } from '../lib/auth/verifyOidcIdToke
 import { base64url, s256 } from '../lib/auth/pkce.js';
 import { BaseOAuth2Client } from '../connectors/index.js';
 import { buildGoogleScopes } from '../mcp/gmail-flag.js';
+import { connectorState, connectorReturn } from '../lib/auth/nativeReturn.js';
 
 /**
  * WP2 — standalone Google OAuth 2.1 (Authorization Code + PKCE/S256). Auth-only:
@@ -33,11 +34,6 @@ const STATE_TTL_MS = 10 * 60 * 1000; // authorize redirects are short-lived (10 
 // mid-redirect. 10s (vs oidcDiscovery's 5s): this is a POST Google does real work for
 // (validate the code, mint tokens), not a static document GET.
 const TOKEN_EXCHANGE_TIMEOUT_MS = 10_000;
-
-/** Where the SPA settings page lives; the callback bounces back here. */
-function settingsRedirect(query: string): string {
-  return `${config.google.publicBaseUrl}/settings?${query}`;
-}
 
 interface GoogleTokenResponse {
   access_token?: string;
@@ -126,7 +122,7 @@ export function oauthRouter() {
     const ownerId = currentOwnerId();
     const codeVerifier = base64url(randomBytes(64)); // ~86 chars (within 43–128)
     const codeChallenge = s256(codeVerifier);
-    const state = base64url(randomBytes(32));
+    const state = connectorState(ctx.query.native === '1', base64url(randomBytes(32)));
     const nonce = base64url(randomBytes(32));
 
     const scopes = buildGoogleScopes({ gmail: true });
@@ -183,7 +179,7 @@ export function oauthRouter() {
 
     if (error) {
       logger.warn('OAuth callback returned provider error', { error });
-      ctx.redirect(settingsRedirect(`google=error&reason=${encodeURIComponent(error)}`));
+      ctx.redirect(connectorReturn(state, `google=error&reason=${encodeURIComponent(error)}`, config.google.publicBaseUrl));
       return;
     }
 
@@ -314,7 +310,7 @@ export function oauthRouter() {
     });
 
     logger.info('OAuth connection established', { provider: 'google', owner: row.owner_id });
-    ctx.redirect(settingsRedirect('google=connected'));
+    ctx.redirect(connectorReturn(state, 'google=connected', config.google.publicBaseUrl));
   });
 
   // (Two removed duplicates of the provider-agnostic connection surface: the dead
