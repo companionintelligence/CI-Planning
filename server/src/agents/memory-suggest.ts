@@ -15,6 +15,7 @@ import { CONFIDENCE_FLOOR } from '../services/calibration.js';
 import { upsertPossible } from './ingest.js';
 import type { ExtractedTask } from './extract.js';
 import { broadcast } from '../routes/sse.js';
+import { promoteAllPending } from '../services/possibles.js';
 
 /**
  * Phase AA · AA1 — memory suggestion agent. Pulls the owner's upcoming CI-Server
@@ -53,11 +54,11 @@ export interface MemorySuggestResult {
   updated: number;
   skippedDismissed: number;
   skippedCap: number;
-  /** Kept for API compatibility; memory suggestions now require inbox approval. */
+  /** Pending possibles the batch promoted into tasks. Non-zero only for a Hands-off owner. */
   promoted: number;
-  /** Retained for response compatibility; review-gated Memory suggestions are not auto-deduped. */
+  /** Possibles the batch's inline semantic dedupe marked 'duplicate'. */
   duplicates: number;
-  /** Retained for response compatibility; Memory suggestions are not auto-promoted. */
+  /** Possibles whose promote threw (poison isolation); left pending for the nightly sweeper. */
   failed: number;
 }
 
@@ -250,13 +251,15 @@ Respond ONLY with JSON in exactly this shape:
 
 /**
  * Run one suggestion pass for the current owner. Returns 'flag_off' / 'unavailable'
- * without touching the DB when gated; otherwise stages reviewable possibles.
- * `opts.polish`: false disables the LLM pass
- * (deterministic tests); a function injects a custom polisher. `opts.embedFn` remains
- * accepted for API compatibility; Memory suggestions now wait for inbox review.
+ * without touching the DB when gated; otherwise stages possibles and then runs the owner's
+ * promote batch. Whether a staged Memory suggestion becomes a task depends on trust mode:
+ * Cautious and Balanced leave it pending for the inbox; Hands-off (Auto) promotes and
+ * auto-schedules it (services/review-gate.ts).
+ * `opts.polish`: false disables the LLM pass (deterministic tests); a function injects a
+ * custom polisher.
  */
 export async function suggestFromMemory(
-  opts: { polish?: PolishFn | false } = {},
+  opts: { polish?: PolishFn | false; embedFn?: (text: string) => Promise<number[]> } = {},
 ): Promise<MemorySuggestResult> {
   const owner = currentOwnerId();
   if (!(await pullEnabled(owner))) return skipped('flag_off');
@@ -361,6 +364,13 @@ export async function suggestFromMemory(
       source: MEMORY_SOURCE_KIND,
     });
   }
+
+  // The trust-mode gate decides what this batch may promote: Memory rows stay pending for
+  // Cautious and Balanced owners and promote (then auto-schedule) for Hands-off owners.
+  const batch = await promoteAllPending(owner, { embedFn: opts.embedFn });
+  result.promoted = batch.promoted;
+  result.duplicates = batch.duplicates;
+  result.failed = batch.failed;
 
   logger.info('memory suggest done', { ...result });
   return result;

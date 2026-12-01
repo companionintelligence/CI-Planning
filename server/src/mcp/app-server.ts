@@ -112,8 +112,8 @@ const extendedTools = [
   { name: 'task_timer', description: 'Start a timer for a task, or stop the active timer. Stopping without task_id uses the current timer entry.', inputSchema: obj({ action: { type: 'string', enum: ['start', 'stop'], description: 'Timer operation.' }, task_id: str('Task ID for start; optional for stop.') }, ['action']), readOnly: false },
   { name: 'task_timer_status', description: 'Read the current timer state.', inputSchema: obj({}), readOnly: true },
   { name: 'task_approve', description: 'Approve a task awaiting review.', inputSchema: obj({ task_id: str('Task ID.') }, ['task_id']), readOnly: false },
-  { name: 'possible_tasks_list', description: 'List tasks waiting for review from connected sources.', inputSchema: obj({}), readOnly: true },
-  { name: 'possible_task_review', description: 'Promote a suggested task into the task list or dismiss it.', inputSchema: obj({ possible_task_id: str('Suggested task ID.'), action: { type: 'string', enum: ['promote', 'dismiss'], description: 'Review decision.' }, title: str('Optional title override.'), due_at: str('Optional due date/time.'), priority: num('Optional priority 1–5.') }, ['possible_task_id', 'action']), readOnly: false, destructive: true },
+  { name: 'possible_tasks_list', description: 'Read the task inbox: suggestions waiting for the owner (email, and Companion Memory unless the owner is Hands-off). Use scope=all_pending to also see every other pending suggestion.', inputSchema: obj({ scope: { type: 'string', enum: ['inbox', 'all_pending'], description: 'inbox (default) or all_pending.' } }), readOnly: true },
+  { name: 'possible_task_review', description: 'Act on one suggested task: promote it to a task (as a plain task, a Flight Plan item, a scheduled task, or someday), merge it into an existing task, or dismiss it.', inputSchema: obj({ possible_task_id: str('Suggested task ID.'), action: { type: 'string', enum: ['promote', 'merge', 'dismiss'], description: 'Review decision.' }, mode: { type: 'string', enum: ['task', 'flight_plan', 'schedule', 'someday'], description: 'For promote: task (default), flight_plan, schedule (needs scheduled_for), or someday.' }, task_id: str('For merge: the existing task to merge into.'), title: str('Optional title override.'), due_at: nullableStr('Optional due date/time; null clears.'), priority: num('Optional priority 1–5.'), estimated_minutes: num('Optional estimate in minutes.'), scheduled_for: nullableStr('For schedule mode: local date, YYYY-MM-DD.'), task_time: nullableStr('Optional local time, HH:MM.') }, ['possible_task_id', 'action']), readOnly: false, destructive: true },
   { name: 'calendar_add_tasks_to_block', description: 'Place existing tasks inside a time-block container; tasks that do not fit remain unplaced.', inputSchema: obj({ block_id: str('Time-block ID.'), task_ids: stringArray('Task IDs to place.') }, ['block_id', 'task_ids']), readOnly: false },
   { name: 'calendar_move_group', description: 'Move a planner container and its members by a minute offset.', inputSchema: obj({ block_id: str('Container or member block ID.'), delta_minutes: num('Signed minute offset.') }, ['block_id', 'delta_minutes']), readOnly: false },
   { name: 'calendar_promote_someday', description: 'Place a someday concept into the calendar at a chosen start time.', inputSchema: obj({ block_id: str('Someday block ID.'), start_at: str('ISO start instant with timezone.'), end_at: str('Optional ISO end instant.'), all_day: bool('Mark as all-day.') }, ['block_id', 'start_at']), readOnly: false },
@@ -318,12 +318,18 @@ export function buildAppMcpServer(request: (method: string, path: string, body?:
         }
         case 'task_timer_status': result = await request('GET', '/api/timer'); break;
         case 'task_approve': result = await request('POST', `/api/tasks/${id('task_id')}/approve`, {}); break;
-        case 'possible_tasks_list': result = await request('GET', '/api/possible-tasks?review=1'); break;
+        case 'possible_tasks_list':
+          result = await request('GET', args.scope === 'all_pending' ? '/api/possible-tasks' : '/api/possible-tasks?review=1');
+          break;
         case 'possible_task_review': {
+          const pid = id('possible_task_id');
           if (args.action === 'promote') {
-            const { possible_task_id, action: _action, ...body } = args;
-            result = await request('POST', `/api/possible-tasks/${id('possible_task_id')}/promote`, body);
-          } else if (args.action === 'dismiss') result = await request('POST', `/api/possible-tasks/${id('possible_task_id')}/dismiss`, {});
+            const { possible_task_id: _id, action: _action, task_id: _taskId, ...body } = args;
+            result = await request('POST', `/api/possible-tasks/${pid}/promote`, body);
+          } else if (args.action === 'merge') {
+            if (!args.task_id) throw new Error('merge needs task_id: the existing task to merge into.');
+            result = await request('POST', `/api/possible-tasks/${pid}/merge`, { task_id: args.task_id });
+          } else if (args.action === 'dismiss') result = await request('POST', `/api/possible-tasks/${pid}/dismiss`, {});
           else throw new Error('Unknown possible-task review action.');
           break;
         }

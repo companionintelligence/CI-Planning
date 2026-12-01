@@ -12,4 +12,6 @@ Use `task_update` for edits, `task_complete` for completion, `task_archive` to m
 
 Use `task_place` or the calendar/planning workflow to schedule. Distinguish a task's scheduled state from whether its calendar block is currently visible: inspect the task and its calendar blocks before saying it is unscheduled. Use `task_reschedule` when moving a task, and confirm before changing a set of tasks in bulk.
 
+Suggested tasks: `possible_tasks_list` reads the task inbox. It holds email suggestions and, unless the owner is in Hands-off (Auto) mode, Companion Memory suggestions. Pass `scope: "all_pending"` to see every pending suggestion. `possible_task_review` acts on one: promote it with `mode` set to `task`, `flight_plan`, `schedule` (with `scheduled_for`), or `someday`; `merge` it into an existing task with `task_id`; or `dismiss` it. Email can describe someone else's commitment, so confirm with the user before promoting an email suggestion.
+
 Use subtasks, task notes, timer, streak, promote/suggest/enrich, auto-tag, and approval tools only when they fit the request. Confirm before archive/delete when the scope is ambiguous; always confirm deletion and bulk destructive actions. Report the final task state clearly.
