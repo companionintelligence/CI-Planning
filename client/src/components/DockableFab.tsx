@@ -1,4 +1,5 @@
-import { createEffect, createSignal, type JSX } from 'solid-js';
+import { createEffect, createSignal, onCleanup, onMount, For, Show, type JSX } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import { ChevronLeft } from 'lucide-solid';
 
 type DockableFabProps = {
@@ -9,6 +10,10 @@ type DockableFabProps = {
   onOpen: () => void;
   title?: string;
   initiallyDocked?: () => boolean;
+  /** Optional right-aligned action panel, opened by the FAB. */
+  panel?: JSX.Element;
+  /** Compact actions shown above the FAB when it expands. */
+  actions?: Array<{ name: string; icon: JSX.Element; onClick: () => void }>;
 };
 
 const TAB_WIDTH = 15;
@@ -21,6 +26,9 @@ export function DockableFab(props: DockableFabProps) {
       : props.initiallyDocked?.() ?? false,
   );
   const [dragOffset, setDragOffset] = createSignal<number | null>(null);
+  const [panelOpen, setPanelOpen] = createSignal(false);
+  let panelEl: HTMLDivElement | undefined;
+  let buttonEl: HTMLButtonElement | undefined;
   let start: { x: number; y: number; pointerId: number } | undefined;
   let dragged = false;
   let suppressClick = false;
@@ -28,7 +36,28 @@ export function DockableFab(props: DockableFabProps) {
   const setDockedAndSave = (value: boolean) => {
     setDocked(value);
     localStorage.setItem(props.storageKey, value ? 'docked' : 'open');
+    if (value) setPanelOpen(false);
   };
+
+  onMount(() => {
+    if (!props.panel && !props.actions) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      // Nested date/focus/brief popovers and dialogs render in fixed portals outside
+      // this panel. Let those surfaces own their own dismissal clicks.
+      if (target instanceof Element && target.closest('.fixed')) return;
+      if (!panelEl?.contains(target) && !buttonEl?.contains(target)) setPanelOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPanelOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    onCleanup(() => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    });
+  });
 
   // Dense mobile routes can request a docked default. A saved user preference
   // always wins; once the user expands or docks the button, persist that choice.
@@ -60,7 +89,10 @@ export function DockableFab(props: DockableFabProps) {
     const dx = event.clientX - start.x;
     if (dragged) {
       if (dx > 40) setDockedAndSave(true);
-      if (dx < -40) setDockedAndSave(false);
+      if (dx < -40) {
+        setDockedAndSave(false);
+        if (props.panel || props.actions) setPanelOpen(true);
+      }
       suppressClick = true;
       window.setTimeout(() => { suppressClick = false; }, 350);
     }
@@ -70,7 +102,37 @@ export function DockableFab(props: DockableFabProps) {
   };
 
   return (
+    <Portal>
+    <>
+    <Show when={props.panel && panelOpen() && !docked()}>
+      <div
+        ref={panelEl}
+        class="fixed right-5 bottom-72 md:bottom-56 z-40 w-[min(22rem,calc(100vw-2.5rem))] max-h-[calc(100dvh-19rem)] overflow-y-auto rounded-xl border border-primary/40 bg-surface-800 p-3 shadow-2xl"
+        role="group"
+        aria-label={`${props.name} actions`}
+      >
+        {props.panel}
+      </div>
+    </Show>
+    <Show when={props.actions && panelOpen() && !docked()}>
+      <div class="fixed right-5 bottom-36 md:bottom-20 z-40 flex flex-col items-end gap-2" role="group" aria-label={`${props.name} options`}>
+        <For each={props.actions}>
+          {(action) => (
+            <button
+              type="button"
+              class="fab-action-option"
+              aria-label={action.name}
+              title={action.name}
+              onClick={() => { setPanelOpen(false); action.onClick(); }}
+            >
+              {action.icon}
+            </button>
+          )}
+        </For>
+      </div>
+    </Show>
     <button
+      ref={buttonEl}
       type="button"
       class={`fab dockable-fab ${props.position}`}
       classList={{ 'dockable-fab-docked': docked(), 'dockable-fab-dragging': dragOffset() !== null }}
@@ -78,6 +140,7 @@ export function DockableFab(props: DockableFabProps) {
         ? (docked() ? `translateX(calc(100% + 1.5rem - ${TAB_WIDTH}px))` : 'translateX(0)')
         : `translateX(${dragOffset()}px)` }}
       aria-label={docked() ? `Show ${props.name}` : props.name}
+      aria-expanded={props.panel || props.actions ? panelOpen() : undefined}
       title={docked() ? `Show ${props.name}` : props.title ?? props.name}
       aria-description={docked() ? 'Swipe left to show the button' : 'Swipe right to dock the button'}
       onPointerDown={onPointerDown}
@@ -90,11 +153,17 @@ export function DockableFab(props: DockableFabProps) {
       }}
       onClick={(event) => {
         if (suppressClick) { event.preventDefault(); return; }
-        if (docked()) setDockedAndSave(false);
+        if (docked()) {
+          setDockedAndSave(false);
+          if (props.panel || props.actions) setPanelOpen(true);
+        }
+        else if (props.panel || props.actions) setPanelOpen((open) => !open);
         else props.onOpen();
       }}
     >
       {docked() ? <ChevronLeft size={12} aria-hidden="true" /> : props.icon}
     </button>
+    </>
+    </Portal>
   );
 }

@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { sqlite } from '../src/db/index.js';
-import { newId } from '../src/lib/ids.js';
 import { SYSTEM_OWNER, ALL_SCOPES, runWithOwner } from '../src/lib/context.js';
 import { requiresReview, REVIEW_SOURCE_KINDS } from '../src/services/review-gate.js';
 import { promoteAllPending } from '../src/services/possibles.js';
@@ -9,8 +8,8 @@ import { runJob } from '../src/jobs/index.js';
 import { resetDb } from './helpers.js';
 
 /**
- * Email suggestions are review-gated: they must reach the owner as SUGGESTIONS and never
- * become tasks on their own. The load-bearing case is the nightly sweeper — leaving rows
+ * Email and Companion Memory suggestions are review-gated: they must reach the owner as
+ * suggestions and never become tasks on their own. The load-bearing case is the nightly sweeper — leaving rows
  * `pending` at the producer is not enough, because promotePossibles() sweeps everything
  * unconditionally, so a naive implementation works for a day and then quietly promotes
  * the whole queue at 02:00.
@@ -34,11 +33,11 @@ const run = <T>(fn: () => Promise<T>): Promise<T> => runWithOwner(SYSTEM_OWNER, 
 beforeEach(() => resetDb());
 
 describe('requiresReview', () => {
-  it('gates email only', () => {
+  it('gates email and Memory suggestions', () => {
     expect(requiresReview('gmail')).toBe(true);
     expect(requiresReview('gcal')).toBe(false);
     expect(requiresReview('text')).toBe(false);
-    expect(requiresReview('memory')).toBe(false);
+    expect(requiresReview('memory')).toBe(true);
     expect(requiresReview('agent')).toBe(false);
   });
 
@@ -49,50 +48,56 @@ describe('requiresReview', () => {
     expect(requiresReview(undefined)).toBe(false);
   });
 
-  it('gmail is the gated set', () => {
-    expect([...REVIEW_SOURCE_KINDS]).toEqual(['gmail']);
+  it('gmail and Memory are the gated set', () => {
+    expect([...REVIEW_SOURCE_KINDS]).toEqual(['gmail', 'memory']);
   });
 });
 
-describe('auto-promote paths skip email', () => {
-  it('promoteAllPending promotes other sources but leaves email pending', async () => {
+describe('auto-promote paths skip review-gated sources', () => {
+  it('promoteAllPending promotes other sources but leaves email and Memory pending', async () => {
     const mail = seedPossible('Reply to the vendor', 'gmail');
+    const memory = seedPossible('Attend the planning review', 'memory');
     const cal = seedPossible('Prep the review', 'gcal');
     const legacy = seedPossible('Legacy item', null);
 
     await run(() => promoteAllPending(SYSTEM_OWNER));
 
     expect(statusOf(mail)).toBe('pending');
+    expect(statusOf(memory)).toBe('pending');
     expect(statusOf(cal)).toBe('promoted');
     expect(statusOf(legacy)).toBe('promoted');
   });
 
-  it('THE SWEEPER leaves email pending — promotePossibles is the 02:00 trap', async () => {
+  it('THE SWEEPER leaves review-gated sources pending — promotePossibles is the 02:00 trap', async () => {
     const mail = seedPossible('Reply to the vendor', 'gmail');
+    const memory = seedPossible('Attend the planning review', 'memory');
     const cal = seedPossible('Prep the review', 'gcal');
     const legacy = seedPossible('Legacy item', null);
 
     await run(() => promotePossibles(SYSTEM_OWNER, { claimLegacy: true }));
 
     expect(statusOf(mail)).toBe('pending');
+    expect(statusOf(memory)).toBe('pending');
     expect(statusOf(cal)).toBe('promoted');
     // NULL-source legacy rows must STILL be claimed and promoted.
     expect(statusOf(legacy)).toBe('promoted');
   });
 
-  it('nightly_grooming does not promote email either', async () => {
+  it('nightly_grooming does not promote email or Memory either', async () => {
     const mail = seedPossible('Reply to the vendor', 'gmail');
+    const memory = seedPossible('Attend the planning review', 'memory');
     const cal = seedPossible('Prep the review', 'gcal');
 
     await run(() => runJob('nightly_grooming'));
 
     expect(statusOf(mail)).toBe('pending');
+    expect(statusOf(memory)).toBe('pending');
     expect(statusOf(cal)).toBe('promoted');
   });
 
-  it('an all-email batch creates no tasks at all', async () => {
+  it('an all-review-gated batch creates no tasks at all', async () => {
     seedPossible('One', 'gmail');
-    seedPossible('Two', 'gmail');
+    seedPossible('Two', 'memory');
     await run(() => promoteAllPending(SYSTEM_OWNER));
     expect(taskCount()).toBe(0);
   });

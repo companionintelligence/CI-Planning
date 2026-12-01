@@ -16,6 +16,7 @@ export function DayTypeControl(props: {
   date: string;
   trailing?: JSX.Element;
   hideLabel?: boolean;
+  label?: string;
   /** Hide the "Edit windows" disclosure — Calendar's day-type summary keeps only the
    *  selector, while window editing remains in the selected-day Details drawer. */
   hideEditWindows?: boolean;
@@ -52,7 +53,7 @@ export function DayTypeControl(props: {
       <div class="flex flex-wrap items-center gap-2">
         <Show when={!props.hideLabel && !props.windowsOnly}>
           <CalendarCog size={13} class="text-muted-foreground" />
-          <span class="text-[11px] uppercase tracking-wide text-muted-foreground">Day type</span>
+          <span class="text-[11px] uppercase tracking-wide text-muted-foreground">{props.label ?? 'Day type'}</span>
         </Show>
         <Show when={!props.windowsOnly}>
         <select

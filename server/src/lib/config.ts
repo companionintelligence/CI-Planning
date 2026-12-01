@@ -750,8 +750,8 @@ refuseFixtureInProduction(
 );
 
 // Memory: MEMORY_MODE=fixture serves the committed sample graph (server/fixtures/memory/)
-// as the owner's real CI-Server memory, and memory_suggest auto-promotes those canned
-// events into real tasks. Identical mistake class, identical escape hatch.
+// as the owner's real CI-Server memory, and memory_suggest stages those canned events
+// in the task inbox. Identical mistake class, identical escape hatch.
 refuseFixtureInProduction(
   'MEMORY_MODE',
   'it serves committed sample memory data as real suggestions. ' +

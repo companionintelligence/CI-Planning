@@ -13,12 +13,10 @@ import { resetDb, startTestServer, api, createOwner, type TestServer } from './h
  * source_ref='ci:<node-id>'. Covers gating (flag / availability), idempotent
  * re-runs, dismissed-is-terminal, the pending cap, polish degradation, the
  * scheduled-job registration, the manual trigger route, multi-owner isolation
- * (0114 owner-scoped dedup), and the end-to-end auto-promote pipeline.
+ * (0114 owner-scoped dedup), and explicit inbox promotion.
  *
- * Phase AF · AF-3 — every staged possible is AUTO-PROMOTED at the end of each run
- * (promoteAllPending): rows land as status='promoted' (the audit trail), the task
- * exists immediately, and the AB1 hook places its block at the event time. Nothing
- * stays 'pending' after a run, and promoted/dismissed refs are terminal on re-runs.
+ * Memory suggestions remain `pending` until the owner keeps or dismisses them in the
+ * task inbox. Keeping one promotes it and the AB1 hook places its block at the event time.
  *
  * Phase AB · AB2 — suggestions MIRROR the event: title = event name (no "Prep for"),
  * proposed_scheduled_for/task_time = the event start in the owner tz (UTC here),
@@ -97,15 +95,15 @@ describe('gating', () => {
 });
 
 describe('staging from the fixture graph', () => {
-  it('stages one possible per in-window event with source_kind=memory and ci:<id> refs, auto-promoted at run end (AF-3)', async () => {
+  it('stages one pending possible per in-window event with source_kind=memory and ci:<id> refs', async () => {
     const r = await run(() => suggestFromMemory({ polish: false }));
     expect(r.status).toBe('ran');
     expect(r.pulled).toBe(2); // the now+90h event is outside the 48h window
     expect(r.created).toBe(2);
-    expect(r.promoted).toBe(2); // AF-3: the whole batch became tasks — no Inbox stop
-    expect(memoryPossibles('pending')).toEqual([]);
+    expect(r.promoted).toBe(0);
+    expect(memoryPossibles('pending').length).toBe(2);
 
-    const rows = memoryPossibles('promoted');
+    const rows = memoryPossibles('pending');
     expect(rows.length).toBe(2);
     for (const row of rows) expect(row.source_ref).toMatch(/^ci:[0-9a-f-]{36}$/);
     const titles = rows.map((x) => x.raw_title).sort();
@@ -134,25 +132,23 @@ describe('staging from the fixture graph', () => {
     expect(payloadRow.proposed_task_time).toBe(payloadRow.proposed_due_at.slice(11, 16));
   });
 
-  it('re-runs are idempotent — promoted refs are settled, never re-staged or re-promoted (AF-3)', async () => {
+  it('re-runs refresh pending refs without creating duplicates or tasks', async () => {
     await run(() => suggestFromMemory({ polish: false }));
     const again = await run(() => suggestFromMemory({ polish: false }));
     expect(again.created).toBe(0);
-    expect(again.updated).toBe(0); // promoted rows are terminal, not refreshed
+    expect(again.updated).toBe(2);
     expect(again.promoted).toBe(0);
-    expect(memoryPossibles('promoted').length).toBe(2);
-    // No duplicate tasks either — one task per event ref across both runs.
+    expect(memoryPossibles('pending').length).toBe(2);
+    // Review is required — neither run creates tasks before the owner keeps an item.
     const tasks = sqlite
       .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE owner_id = ? AND source_kind = 'memory'`)
       .get(OWNER) as { n: number };
-    expect(tasks.n).toBe(2);
+    expect(tasks.n).toBe(0);
   });
 
   it('a dismissed source_ref is terminal — never re-staged', async () => {
     await run(() => suggestFromMemory({ polish: false }));
-    // AF-3: rows land 'promoted'; flip one to dismissed via the real route (dismiss is
-    // a status write, valid on any settled row) to lock the terminal-ref behavior.
-    const [victim] = memoryPossibles('promoted');
+    const [victim] = memoryPossibles('pending');
     const d = await api(srv.url, `/api/possible-tasks/${victim.id}/dismiss`, { method: 'POST' });
     expect(d.status).toBe(200);
 
@@ -161,10 +157,10 @@ describe('staging from the fixture graph', () => {
     expect(r.created).toBe(0);
     const still = sqlite.prepare(`SELECT status FROM possible_tasks WHERE id = ?`).get(victim.id) as { status: string };
     expect(still.status).toBe('dismissed');
-    expect(memoryPossibles('promoted').length).toBe(1);
+    expect(memoryPossibles('pending').length).toBe(1);
   });
 
-  it('caps pending memory possibles within a staging pass; the auto-promote then drains the queue (AF-3)', async () => {
+  it('caps pending memory possibles until the owner reviews items in the inbox', async () => {
     // 5 pre-existing pending rows (staged outside the agent) fill the cap …
     await run(async () => {
       for (let i = 0; i < MEMORY_PENDING_CAP; i++) {
@@ -176,52 +172,38 @@ describe('staging from the fixture graph', () => {
         );
       }
     });
-    // embedFn throws → inline dedupe skips deterministically (the 5 near-identical
-    // 'Filler N' titles would otherwise dedupe under a live Ollama and flake counts).
-    const noEmbed = async (): Promise<number[]> => { throw new Error('embeddings disabled (deterministic test)'); };
-    const r = await run(() => suggestFromMemory({ polish: false, embedFn: noEmbed }));
+    const r = await run(() => suggestFromMemory({ polish: false }));
     // … so this pass stages neither event (cap bites at staging time) …
     expect(r.created).toBe(0);
     expect(r.skippedCap).toBe(2);
-    // … but the batch auto-promote drains ALL pending fillers into tasks.
-    expect(r.promoted).toBe(MEMORY_PENDING_CAP);
-    expect(memoryPossibles('pending')).toEqual([]);
-    expect(memoryPossibles('promoted').length).toBe(MEMORY_PENDING_CAP);
+    // The queue remains intact until an owner action frees a slot.
+    expect(r.promoted).toBe(0);
+    expect(memoryPossibles('pending').length).toBe(MEMORY_PENDING_CAP);
+    expect(memoryPossibles('promoted')).toEqual([]);
 
-    // With the queue drained, the next run stages (and promotes) the 2 events.
+    // Without a review action, the cap continues to prevent additional staging.
     const second = await run(() => suggestFromMemory({ polish: false }));
-    expect(second.created).toBe(2);
-    expect(second.skippedCap).toBe(0);
-    expect(second.promoted).toBe(2);
-    expect(memoryPossibles('pending')).toEqual([]);
+    expect(second.created).toBe(0);
+    expect(second.skippedCap).toBe(2);
+    expect(second.promoted).toBe(0);
+    expect(memoryPossibles('pending').length).toBe(MEMORY_PENDING_CAP);
   });
 
-  it('reports the batch dedupe count in the result, so created > promoted runs are explainable (AF-CU1)', async () => {
-    // Two near-identical pre-existing pending memory rows: the run-end batch's inline
-    // dedupe marks one 'duplicate', and the result now SAYS so (count parity with the
-    // gmail/gcal IngestResult — previously the duplicate was silently discarded).
+  it('leaves Memory suggestions pending for review instead of auto-deduping and promoting them', async () => {
     await run(async () => {
       await upsertPossible({ title: 'Buy milk', priority: 3, tags: [], confidence: 0.5 }, 'memory', 'ci:milk-a', {});
       await upsertPossible({ title: 'Buy milk please', priority: 3, tags: [], confidence: 0.5 }, 'memory', 'ci:milk-b', {});
     });
-    // Deterministic embeddings: the milk pair is near-identical (cosine ≈ 0.995); every
-    // other title gets its own orthogonal axis so the 2 fixture events never collide.
-    let nextAxis = 2;
-    const seen = new Map<string, number[]>();
-    const embedFn = async (text: string): Promise<number[]> => {
-      if (text.includes('milk')) return text.includes('please') ? [0.99, 0.1, 0, 0, 0] : [1, 0, 0, 0, 0];
-      let v = seen.get(text);
-      if (!v) { v = [0, 0, 0, 0, 0]; v[nextAxis++] = 1; seen.set(text, v); }
-      return v;
-    };
-    const r = await run(() => suggestFromMemory({ polish: false, embedFn }));
+    // Memory suggestions remain pending in the inbox; the staging pass does not run
+    // the auto-promotion/dedupe sweep against this review-gated source.
+    const r = await run(() => suggestFromMemory({ polish: false }));
     expect(r.status).toBe('ran');
     expect(r.created).toBe(2); // the 2 fixture events
-    expect(r.duplicates).toBe(1); // one milk row marked by the batch dedupe
+    expect(r.duplicates).toBe(0);
     expect(r.failed).toBe(0);
-    expect(r.promoted).toBe(3); // 2 events + the kept milk row; 4 staged − 1 duplicate
-    expect(memoryPossibles('pending')).toEqual([]);
-    expect(memoryPossibles('duplicate').length).toBe(1);
+    expect(r.promoted).toBe(0);
+    expect(memoryPossibles('pending').length).toBe(4);
+    expect(memoryPossibles('duplicate')).toEqual([]);
   });
 
   it('polish failure degrades to templates (never blocks staging)', async () => {
@@ -236,7 +218,7 @@ describe('staging from the fixture graph', () => {
     );
     expect(r.status).toBe('ran');
     expect(r.created).toBe(2);
-    expect(memoryPossibles('promoted').map((x) => x.raw_title).sort()).toEqual([
+    expect(memoryPossibles('pending').map((x) => x.raw_title).sort()).toEqual([
       'Dinner with Sam',
       'Quarterly planning review',
     ]);
@@ -251,7 +233,7 @@ describe('staging from the fixture graph', () => {
       }),
     );
     expect(r.created).toBe(2);
-    expect(memoryPossibles('promoted').map((x) => x.raw_title).sort()).toEqual([
+    expect(memoryPossibles('pending').map((x) => x.raw_title).sort()).toEqual([
       'Dinner with Sam',
       'Quarterly planning review',
     ]);
@@ -279,7 +261,7 @@ describe('staging from the fixture graph', () => {
       }),
     );
     expect(r.created).toBe(2);
-    expect(memoryPossibles('promoted').every((x) => x.raw_title.startsWith('Polished: '))).toBe(true);
+    expect(memoryPossibles('pending').every((x) => x.raw_title.startsWith('Polished: '))).toBe(true);
   });
 });
 
@@ -291,10 +273,10 @@ describe('scheduled job (W12 infra)', () => {
     expect(row).toMatchObject({ kind: 'memory_suggest', cron: '0 */6 * * *', enabled: 1 });
   });
 
-  it('runScheduledJob stages + auto-promotes suggestions per owner and records a job run', async () => {
+  it('runScheduledJob stages reviewable suggestions per owner and records a job run', async () => {
     await runScheduledJob('memory_suggest');
-    expect(memoryPossibles('pending')).toEqual([]);
-    expect(memoryPossibles('promoted').length).toBe(2);
+    expect(memoryPossibles('pending').length).toBe(2);
+    expect(memoryPossibles('promoted')).toEqual([]);
     const jr = sqlite
       .prepare(
         `SELECT jr.status, jr.items_created, jr.log FROM job_runs jr
@@ -336,21 +318,22 @@ describe('manual trigger route', () => {
     expect(unavail.body.reason).toBe('unavailable');
   });
 
-  it('POST /api/memory/suggest stages, auto-promotes, and reports counts', async () => {
+  it('POST /api/memory/suggest stages reviewable suggestions and reports counts', async () => {
     const r = await api(srv.url, '/api/memory/suggest', { method: 'POST' });
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ status: 'ran', created: 2, promoted: 2 });
-    expect(memoryPossibles('pending')).toEqual([]);
-    expect(memoryPossibles('promoted').length).toBe(2);
+    expect(r.body).toMatchObject({ status: 'ran', created: 2, promoted: 0 });
+    expect(memoryPossibles('pending').length).toBe(2);
+    expect(memoryPossibles('promoted')).toEqual([]);
+    const inbox = await api(srv.url, '/api/possible-tasks?review=1');
+    expect(inbox.body.possibles.map((item: { source_kind: string }) => item.source_kind)).toContain('memory');
   });
 });
 
 describe('multi-owner isolation (0114 owner-scoped dedup)', () => {
   it("owner B stages its full set over the shared fixture; owner A's rows are untouched", async () => {
-    // Owner A stages + auto-promotes both fixture events, then dismisses one via the
-    // real route (AF-3: rows are 'promoted' after the run; dismiss still flips status).
+    // Owner A stages both fixture events, then dismisses one via the real route.
     await run(() => suggestFromMemory({ polish: false }));
-    const [victim] = memoryPossibles('promoted');
+    const [victim] = memoryPossibles('pending');
     const d = await api(srv.url, `/api/possible-tasks/${victim.id}/dismiss`, { method: 'POST' });
     expect(d.status).toBe(200);
     const aRowsBefore = sqlite
@@ -368,17 +351,17 @@ describe('multi-owner isolation (0114 owner-scoped dedup)', () => {
     expect(r.created).toBe(2);
     expect(r.updated).toBe(0);
     expect(r.skippedDismissed).toBe(0);
-    expect(r.promoted).toBe(2); // B's batch auto-promoted under B's own scope
+    expect(r.promoted).toBe(0);
     const bRows = sqlite
       .prepare(`SELECT status FROM possible_tasks WHERE proposed_owner_id = ? AND source_kind = 'memory'`)
       .all(B) as { status: string }[];
     expect(bRows.length).toBe(2);
-    expect(bRows.every((x) => x.status === 'promoted')).toBe(true);
-    // B's promoted tasks belong to B, not A (owner-scoped promotion end to end).
+    expect(bRows.every((x) => x.status === 'pending')).toBe(true);
+    // B's pending suggestions belong to B, not A (owner-scoped staging end to end).
     const bTasks = sqlite
       .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE owner_id = ? AND source_kind = 'memory'`)
       .get(B) as { n: number };
-    expect(bTasks.n).toBe(2);
+    expect(bTasks.n).toBe(0);
 
     // Owner A's rows are byte-identical: the dismissed one stays dismissed (terminal
     // per-owner, not globally) and the promoted one keeps its id/content — B's inline
@@ -390,22 +373,29 @@ describe('multi-owner isolation (0114 owner-scoped dedup)', () => {
   });
 });
 
-describe('integration: fixture graph → auto-promoted task → block AT the event time, zero clicks (AF-3 + AB1 + AB2)', () => {
-  it('one suggestFromMemory run mirrors each event: task with start intent + block at the event UTC instant, estimate = duration — in the default BALANCED trust mode', async () => {
-    // AF-3: the single agent run stages AND promotes AND places — no route call, no
-    // Inbox stop. Trust stays 'balanced' (resetDb baseline): start-anchored placement
-    // is NOT trust-gated — the suggestion stated the day/time. Deliberately NO engine
-    // call and NO Plan container in this test.
+describe('integration: Memory suggestion inbox → keep → task/block AT the event time (AB1 + AB2)', () => {
+  it('keeping a Memory suggestion creates a task with its start intent + block at the event UTC instant', async () => {
     await run(() => suggestFromMemory({ polish: false }));
 
     const rows = sqlite
+      .prepare(
+        `SELECT id, raw_title, source_ref, proposed_due_at FROM possible_tasks
+          WHERE proposed_owner_id = ? AND source_kind = 'memory' AND status = 'pending'`,
+      )
+      .all(OWNER) as { id: string; raw_title: string; source_ref: string; proposed_due_at: string }[];
+    expect(rows.length).toBe(2);
+    for (const row of rows) {
+      const kept = await api(srv.url, `/api/possible-tasks/${row.id}/promote`, { method: 'POST' });
+      expect(kept.status).toBe(201);
+    }
+    const promoted = sqlite
       .prepare(
         `SELECT raw_title, source_ref, proposed_due_at, promoted_task_id FROM possible_tasks
           WHERE proposed_owner_id = ? AND source_kind = 'memory' AND status = 'promoted'`,
       )
       .all(OWNER) as { raw_title: string; source_ref: string; proposed_due_at: string; promoted_task_id: string }[];
-    expect(rows.length).toBe(2);
-    const byTitle = new Map(rows.map((p) => [p.raw_title, p]));
+    expect(promoted.length).toBe(2);
+    const byTitle = new Map(promoted.map((p) => [p.raw_title, p]));
 
     for (const [title, durMin] of [
       ['Quarterly planning review', 60], // fixture: now+20h → now+21h
@@ -437,8 +427,7 @@ describe('integration: fixture graph → auto-promoted task → block AT the eve
       expect(block!.is_auto).toBe(0); // user-intent block: never wiped by clearPriorAuto
     }
 
-    // The batch path broadcast one possible:promoted per item (the per-item SSE-order
-    // contract vs placement is locked in possibles.test.ts).
+    // Each explicit keep broadcasts possible:promoted before any start-anchored placement.
     const events = sqlite
       .prepare(`SELECT seq, event FROM sync_events WHERE owner_id = ? ORDER BY seq ASC`)
       .all(OWNER) as { seq: number; event: string }[];

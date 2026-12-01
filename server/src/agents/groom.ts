@@ -49,9 +49,9 @@ export async function promotePossibles(
   owner: string = currentOwnerId(),
   opts: { claimLegacy?: boolean } = {},
 ): Promise<PromoteResult> {
-  // Review-gated sources (email) are excluded HERE, not at the producer: this sweeper
-  // runs unconditionally from nightly_grooming and promote_possibles, so an email
-  // suggestion merely left `pending` by ingest would still be promoted at 02:00.
+  // Review-gated sources are excluded HERE, not at the producer: this sweeper runs
+  // unconditionally from nightly_grooming and promote_possibles, so a suggestion left
+  // `pending` by its producer would otherwise be promoted at 02:00.
   const pending = await store()
     .prepare(
       `SELECT id, proposed_owner_id FROM possible_tasks

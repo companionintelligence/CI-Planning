@@ -136,9 +136,9 @@ describe('promote records outcome evidence', () => {
 /**
  * The evidence log is OWNER DECISIONS ONLY (services/possibles.ts `PromoteActor`).
  *
- * Since AF-3 the overwhelming majority of promotes are machine-driven: every ingest and
- * memory-suggest batch auto-promotes its non-review-gated possibles, and the nightly
- * grooming sweeper mops up the stragglers. Logging those would put one row per ingested
+ * Since AF-3 the overwhelming majority of promotes are machine-driven: producer batches
+ * auto-promote non-review-gated possibles, and the nightly grooming sweeper mops up the
+ * stragglers. Logging those would put one row per ingested
  * item into the denominator of ticket 6's noise rate (`dismissed / decided`), pinning it
  * near zero however noisy the queue actually is, and would grow an append-only table
  * without bound. Both sweepers therefore pass `actor: 'auto'`.

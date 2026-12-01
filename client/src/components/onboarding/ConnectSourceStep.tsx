@@ -4,6 +4,8 @@ import { integrations, onboardingSampleDataAllowed, refetchBlocks, refetchTasks,
 import { FTUE_RESUME_KEY } from '../../lib/onboarding.js';
 import { GOOGLE_CONNECT_ENABLED } from '../../lib/flags.js';
 import { supportsRedirectFlows } from '../../lib/server-config.js';
+import { isNativeShell } from '../../lib/server-config.js';
+import { beginNativeConnector } from '../../lib/native-connector-auth.js';
 import { MemoryAndAiPanel } from './MemoryAndAiPanel.js';
 
 /**
@@ -38,15 +40,15 @@ export function ConnectSourceStep(props: { onNext: () => void; onBack: () => voi
   // request kept running unobserved. Steps 1/2/4 already gate their own nav on `busy`.
   const busy = () => connecting() || tryingSample();
   /** Google is connectable here at all: switched on, and the page can make the round trip. */
-  const canConnectGoogle = () => GOOGLE_CONNECT_ENABLED && supportsRedirectFlows();
+  const canConnectGoogle = () => GOOGLE_CONNECT_ENABLED && (supportsRedirectFlows() || isNativeShell());
 
   async function connectGoogle() {
     if (!liveEnabled() || connecting()) return;
     setConnecting(true);
     try {
       localStorage.setItem(FTUE_RESUME_KEY, '1');
-      const { url } = await api.oauth.googleStart();
-      window.location.href = url; // top-level nav — Google's consent screen isn't fetchable
+      const { url } = await api.oauth.googleStart(isNativeShell());
+      await beginNativeConnector(url, 'google');
     } catch (err) {
       localStorage.removeItem(FTUE_RESUME_KEY);
       showToast((err as Error).message, 'error');

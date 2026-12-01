@@ -191,10 +191,11 @@ in three places:
 [`RemoteEvent.attendees` / `organizer` / `description`](../server/src/connectors/base.ts#L21),
 and the live `listEvents` mapping ([google.ts:168-182](../server/src/mcp/google.ts#L168)).
 
-**Gmail carries `from` and is the only review-gated source.** Ingest stashes
+**Gmail carries `from`; Gmail and Companion Memory are review-gated sources.** Ingest stashes
 `{ from, subject }` into `possible_tasks.source_payload`
 ([ingest.ts:566](../server/src/agents/ingest.ts#L566)). Email possibles wait for
-approval; gcal/text/memory auto-promote
+approval; gcal/text auto-promote. Memory suggestions wait in the task inbox for the owner
+to keep or dismiss them.
 ([review-gate.ts:22](../server/src/services/review-gate.ts#L22)). Gmail is off by default on
 most installs — `gmail.readonly` is a Google *restricted* scope.
 

@@ -89,6 +89,11 @@ fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = main_window(app) { let _ = window.set_focus(); }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
         .setup(|app| {
             let path: PathBuf = app.path().app_data_dir()?.join(CACHE_FILE);

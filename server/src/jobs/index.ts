@@ -177,7 +177,7 @@ async function execute(kind: string): Promise<JobOutcome> {
       return {
         itemsCreated: r.created,
         itemsUpdated: r.updated,
-        log: `Pulled ${r.pulled} upcoming memory event(s) → ${r.created} new, ${r.updated} refreshed suggestion(s); auto-promoted ${r.promoted} (${r.duplicates} duplicate(s))${r.failed ? `, ${r.failed} failed` : ''}; skipped ${r.skippedDismissed} dismissed, ${r.skippedCap} over cap`,
+        log: `Pulled ${r.pulled} upcoming memory event(s) → ${r.created} new, ${r.updated} refreshed inbox suggestion(s); waiting for review${r.failed ? `, ${r.failed} failed` : ''}; skipped ${r.skippedDismissed} dismissed, ${r.skippedCap} over cap`,
       };
     }
     case 'push_memory': {
@@ -225,8 +225,8 @@ async function execute(kind: string): Promise<JobOutcome> {
       // every owner's rows. NULL-owner legacy rows: default owner's run only (claimLegacy).
       const owner = currentOwnerId();
       // TWO dedupe passes, partitioned by review gate. Without the 'review' pass the
-      // email queue never gets semantic dedupe at all; without the partition, a lingering
-      // pending email row can mark a NEWER auto-pool row duplicate (rows sort id ASC and
+      // inbox queue never gets semantic dedupe at all; without the partition, a lingering
+      // pending review row can mark a NEWER auto-pool row duplicate (rows sort id ASC and
       // uuid7 is time-ordered). See dedupePossibles' docstring.
       const dedupeAuto = await dedupePossibles({ owner, scope: 'auto' });
       const dedupeReview = await dedupePossibles({ owner, scope: 'review' });

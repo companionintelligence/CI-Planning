@@ -21,6 +21,9 @@ html[data-text-size="larger"] { font-size: 125%; --app-text-scale: 1.25; }
    whole UI themes from this one place — global styles first.
    ────────────────────────────────────────────────────────────────────────── */
 :root {
+  --automation-cautious: #c35a17;
+  --automation-balanced: #cf4f88;
+  --automation-hands_off: #8952ce;
   /* Canonical corner scale. Every surface radius resolves to one of these values. */
   --radius-0: 0px;
   --radius-3: 3px;
@@ -164,6 +167,9 @@ html[data-text-size="larger"] { font-size: 125%; --app-text-scale: 1.25; }
 }
 
 .dark {
+  --automation-cautious: #ff9a5c;
+  --automation-balanced: #ff83bd;
+  --automation-hands_off: #bd91ff;
   --background: #041620;
   --foreground: #88a29e;
   --card: #0a222e;
@@ -575,10 +581,10 @@ html[data-colorway="void"]:not(.dark) {
   .textarea  { @apply resize-none; }
 
   /* Fixed Planner lane proportions; per-day geometry stays data-driven inline. */
-  .planner-grid { grid-template-columns: 4.25rem minmax(0, 1fr); }
+  .planner-grid { grid-template-columns: 2.125rem minmax(0, 1fr); }
   .planner-time-label { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
   @media (max-width: 40rem) {
-    .planner-grid { grid-template-columns: 2rem minmax(0, 1fr); }
+    .planner-grid { grid-template-columns: 1rem minmax(0, 1fr); }
     .planner-time-label { font-size: 9px; }
   }
 
@@ -739,6 +745,14 @@ html[data-colorway="void"]:not(.dark) {
     border-radius: 8px 0 0 8px;
   }
   .dockable-fab-dragging { transition: none; }
+  .fab-action-option {
+    @apply flex items-center justify-center rounded-lg cursor-pointer transition-transform duration-150 active:scale-95;
+    width: 4rem;
+    height: 3rem;
+    color: var(--primary-foreground);
+    background: var(--primary);
+    box-shadow: 0 8px 24px color-mix(in oklab, var(--primary) 25%, transparent);
+  }
 
   /* ── Nav ─────────────────────────────────────────────────────── */
   .nav-item {
@@ -1513,12 +1527,13 @@ html[data-colorway="void"]:not(.dark) {
   .task-tab-strip::-webkit-scrollbar { display: none; }
   .task-view-controls {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: .5rem;
     width: 100%;
     min-width: 0;
   }
   .task-sort-control {
+    grid-column: 1 / -1;
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: stretch;

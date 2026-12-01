@@ -236,9 +236,9 @@ export function taskOf(taskId?: string): Task | undefined {
 // Most producers still auto-promote: a suggestion becomes a real task that lands in the
 // Tasks tab's "New Today" section, so `possible:promoted` refetches tasks.
 //
-// Email is review-gated server-side (services/review-gate.ts) and waits for the owner,
-// so it DOES have a surface again — the suggestions section at the top of the Tasks tab.
-// `possible:suggested` fires on each ingest tick that produced something.
+// Email and Companion Memory suggestions are review-gated server-side and wait for the owner
+// in the top-bar task inbox.
+// `possible:suggested` fires when an ingest or Memory pull creates or refreshes items.
 export const [suggestions, { refetch: refetchSuggestions, mutate: mutateSuggestions }] = createResource(signedIn, () =>
   api.possibles.list().then((r) => r.possibles),
 );
@@ -247,9 +247,9 @@ on('possible:suggested', () => refetchSuggestions());
 on('possible:promoted', () => { refetchTasks(); refetchSuggestions(); });
 on('possible:dismissed', () => refetchSuggestions());
 
-// A suggestion can be acted on from two surfaces at once — the "Suggested from
-// email" row (SuggestionsSection) and the Details Drawer (SuggestionPanel), opened
-// on the same suggestion — and promote/dismiss aren't idempotent server-side, so an
+// A suggestion can be acted on from two surfaces at once — the top-bar Task Inbox and
+// the Details Drawer (SuggestionPanel), opened on the same suggestion — and
+// promote/dismiss aren't idempotent server-side, so an
 // in-flight action on one surface must disable the other. ONE shared set, not a
 // local signal per component, so both read the same answer to "is this busy?".
 const [suggestionsBusy, setSuggestionsBusy] = createSignal<Set<string>>(new Set());

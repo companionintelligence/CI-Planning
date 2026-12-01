@@ -73,9 +73,10 @@ export function Balance() {
       <PageHeader
         title="Life Balance"
         sub="How your current satisfaction lines up with what you say matters most, and your target weekly focus."
-      >
+      />
+      <div class="flex justify-start mb-3">
         <A href="/priorities" class="btn-secondary"><Edit class="w-4 h-4 mr-1.5" /> Priorities Wizard</A>
-      </PageHeader>
+      </div>
 
       {/* Tabs — Balance is what you SAY matters (satisfaction vs importance); Metrics is
           what actually happened (completions, tracked time, mood, estimation drift). */}

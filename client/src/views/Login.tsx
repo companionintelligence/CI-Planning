@@ -106,7 +106,7 @@ export function Login() {
   };
 
   const redirects = supportsRedirectFlows();
-  const portal = () => (redirects || isCapacitorShell()) && cfg()?.portal === true;
+  const portal = () => (redirects || isNativeShell()) && cfg()?.portal === true;
   const local = () => cfg()?.local === true;
   const showLocalForm = () => local() && (!portal() || localExpanded());
   const signup = () => ((redirects || isCapacitorShell()) ? (cfg()?.signup ?? 'off') : 'off');
@@ -120,7 +120,7 @@ export function Login() {
   }
 
   async function startPortalLogin() {
-    if (!isCapacitorShell()) return;
+    if (!isNativeShell()) return;
     setPortalBusy(true);
     try {
       await beginNativePortalLogin(apiUrl(portalHref()), from() ?? '/');
@@ -236,7 +236,7 @@ export function Login() {
 
               {/* Companion Portal SSO — top-level navigation (NOT fetch) so the browser follows the redirect to the portal. */}
               <Show when={portal()}>
-                <Show when={isCapacitorShell()} fallback={
+                <Show when={isNativeShell()} fallback={
                   <a class="btn-primary w-full justify-center" href={portalHref()} rel="external">
                     <LogIn size={16} /> Continue with Companion Portal
                   </a>

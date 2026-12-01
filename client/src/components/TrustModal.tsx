@@ -1,4 +1,5 @@
 import { For, Show } from 'solid-js';
+import { Sparkles } from 'lucide-solid';
 import { ModalSheet } from '../ui/index.js';
 
 /**
@@ -57,24 +58,21 @@ export const trustLabel = (mode: string | null | undefined): string =>
 
 /** The collapsed control: current mode at a glance, opens the modal on click. */
 export function TrustTrigger(props: { mode: string | null | undefined; onOpen: () => void }) {
+  const mode = () => props.mode === 'cautious' ? 'cautious' : props.mode === 'hands_off' ? 'hands_off' : 'balanced';
   return (
     <button
       type="button"
       onClick={props.onOpen}
-      class="inline-flex flex-shrink-0 items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-sm border border-surface-700/60 text-muted-foreground hover:text-foreground transition-colors"
+      class="relative grid flex-shrink-0 h-8 w-8 place-items-center rounded-sm border border-current/50 bg-surface-900/40 transition-colors hover:bg-surface-800/70"
+      style={{ color: `var(--automation-${mode()})` }}
       aria-haspopup="dialog"
       aria-label={`Automation level: ${trustLabel(props.mode)}`}
       title={`Automation: ${trustLabel(props.mode)} — click to change how much the planner does on its own`}
     >
-      <span
-        class="w-1.5 h-1.5 rounded-circle flex-shrink-0"
-        classList={{
-          'bg-primary': props.mode === 'hands_off',
-          'bg-muted-foreground': props.mode !== 'hands_off',
-        }}
-        aria-hidden="true"
-      />
-      {trustLabel(props.mode)}
+      <Sparkles size={18} strokeWidth={2.2} aria-hidden="true" />
+      <Show when={mode() === 'cautious'}>
+        <span class="absolute h-[2px] w-6 rotate-45 rounded-full bg-current" aria-hidden="true" />
+      </Show>
     </button>
   );
 }

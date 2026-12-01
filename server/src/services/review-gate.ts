@@ -1,10 +1,9 @@
 /**
  * Which `possible_tasks` sources are USER-REVIEWED rather than auto-promoted.
  *
- * Since AF-3 every producer batch auto-promotes its possibles straight into real tasks
- * and the Inbox was retired. Email is the exception: an inbox is other people's agenda,
- * so a message that merely *mentions* a commitment must not silently become one. Email
- * possibles therefore stay `pending` until the owner approves them.
+ * Producers may auto-promote by default, but some sources need explicit owner review.
+ * Email can mention someone else's commitment, and Memory events can be irrelevant to
+ * the owner's task list, so both stay `pending` until the owner keeps or dismisses them.
  *
  * This predicate is deliberately the ONE place that decision lives, and it is applied at
  * the auto-promote DECISION points (`promoteAllPending`, `promotePossibles`,
@@ -13,13 +12,12 @@
  * `promote_possibles`, so suggestions left pending by ingest would be promoted anyway at
  * 02:00 — the feature would appear to work for a day and then quietly stop.
  *
- * Enforcing it by construction here also makes the change provably inert for every other
- * producer: gcal, text and memory rows are not review-gated, so they take the identical
- * code path they always did.
+ * Enforcing it here also keeps unrelated producers on their existing path: gcal and
+ * text suggestions continue to auto-promote.
  */
 
 /** Source kinds whose possibles require explicit owner approval before becoming tasks. */
-export const REVIEW_SOURCE_KINDS = ['gmail'] as const;
+export const REVIEW_SOURCE_KINDS = ['gmail', 'memory'] as const;
 
 export type ReviewSourceKind = (typeof REVIEW_SOURCE_KINDS)[number];
 

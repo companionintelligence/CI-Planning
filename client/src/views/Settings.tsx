@@ -16,6 +16,7 @@ import { PeopleSettings } from '../components/PeopleSettings.js';
 import { SharedAccessSettings } from '../components/SharedAccessSettings.js';
 import { enablePush, disablePush, pushState } from '../lib/push.js';
 import { apiUrl, isCapacitorShell, isNativeShell, supportsRedirectFlows } from '../lib/server-config.js';
+import { beginNativeConnector } from '../lib/native-connector-auth.js';
 import { disableNativeReminders, nativeRemindersEnabled, requestNativeReminderPermission, setNativeRemindersEnabled, syncNativeReminders } from '../lib/native-reminders.js';
 import { ServerConnection } from '../components/ServerConnection.js';
 import { on } from '../lib/sse.js';
@@ -129,7 +130,7 @@ export function Settings() {
   const ssoAvailable = () => authCfg()?.mode === 'sso' && authCfg()?.disableOidc === false;
   // Connecting Companion Memory through the Portal is a redirect out and back, which the app
   // shell cannot complete (see supportsRedirectFlows); there the URL + key form is the way.
-  const memoryPortalConnect = () => ssoAvailable() && supportsRedirectFlows();
+  const memoryPortalConnect = () => ssoAvailable();
   const [deviceLockEnabled, setDeviceLockEnabled] = createSignal(false);
   const [deviceLockEditing, setDeviceLockEditing] = createSignal(false);
   const [deviceLockPassword, setDeviceLockPasswordInput] = createSignal('');
@@ -740,8 +741,8 @@ export function Settings() {
   async function connectGoogle() {
     if (!integrations()?.google.liveEnabled) return;
     try {
-      const { url } = await api.oauth.googleStart();
-      window.location.href = url;
+      const { url } = await api.oauth.googleStart(isNativeShell());
+      await beginNativeConnector(url, 'google');
     } catch (err) {
       // The server's fail-closed codes are identifiers, not sentences. Translate the
       // ones a user can actually act on — an untranslated `google_client_id_missing`
@@ -827,8 +828,8 @@ export function Settings() {
   async function connectMemoryViaPortal() {
     setMemBusy(true);
     try {
-      const { url } = await api.memory.ciportalStart();
-      window.location.href = url;
+      const { url } = await api.memory.ciportalStart(isNativeShell());
+      await beginNativeConnector(url, 'memory');
     } catch (err) {
       showToast((err as Error).message || 'Could not start Companion Portal connect', 'error');
       setMemBusy(false);
@@ -1952,7 +1953,7 @@ export function Settings() {
               <div class="flex-1">
                 <div class="text-sm font-medium text-foreground">Use Memory for suggestions</div>
                 <div class="text-xs text-muted-foreground mt-0.5">
-                  Pull upcoming events from your Companion Memory directly into your task list (New Today).
+                  Pull upcoming events from Companion Memory into your task inbox. Keep an event to add it to Tasks with its proposed time.
                   <Show when={!memStatus()?.pull.available}> Connect Companion Memory first.</Show>
                 </div>
               </div>
@@ -2171,7 +2172,7 @@ export function Settings() {
                   only when Google is live and no Google account is connected yet. */}
               <Show when={integrations()?.google.liveEnabled && !(connections() ?? []).some((c) => c.provider === 'google')}>
                 <Show
-                  when={supportsRedirectFlows()}
+                  when={supportsRedirectFlows() || isNativeShell()}
                   fallback={
                     // The consent screen is a redirect the app shell cannot return from (see
                     // supportsRedirectFlows), but the connection is the server's, not the

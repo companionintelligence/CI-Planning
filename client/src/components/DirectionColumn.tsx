@@ -5,7 +5,7 @@ import { displayDirection, type Band } from '../lib/day-windows.js';
 
 const BADGE_HEIGHT_PX = 14;
 const BADGE_GAP_PX = 2;
-const BADGE_TOP_INSET_PX = 22;
+const BADGE_TOP_INSET_PX = 12;
 
 type TransitionBadge = { band: Band; top: number };
 type TransitionMarker = { minute: number; badges: TransitionBadge[] };
@@ -102,7 +102,7 @@ export function DirectionColumn(props: {
           {(badge) => (
             <div class="absolute left-0 right-0 flex justify-center" style={{ top: `${badge.top}px` }}>
               <span
-                class="inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-sm px-0.5 text-[8px] font-semibold leading-none transition-opacity duration-300"
+                class="inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-sm px-0 text-[8px] font-semibold leading-none transition-opacity duration-300"
                 classList={{ 'opacity-40': marker.minute < props.currentMinute() }}
                 title={`${displayDirection(badge.band.name)} window`}
                 aria-label={`${displayDirection(badge.band.name)} window`}
