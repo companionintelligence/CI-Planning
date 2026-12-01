@@ -177,7 +177,7 @@ async function execute(kind: string): Promise<JobOutcome> {
       return {
         itemsCreated: r.created,
         itemsUpdated: r.updated,
-        log: `Pulled ${r.pulled} upcoming memory event(s) → ${r.created} new, ${r.updated} refreshed inbox suggestion(s); waiting for review${r.failed ? `, ${r.failed} failed` : ''}; skipped ${r.skippedDismissed} dismissed, ${r.skippedCap} over cap`,
+        log: `Pulled ${r.pulled} upcoming memory event(s) → ${r.created} new, ${r.updated} refreshed suggestion(s); ${r.promoted} promoted (Hands-off only; otherwise waiting in the inbox)${r.failed ? `, ${r.failed} failed` : ''}; skipped ${r.skippedDismissed} dismissed, ${r.skippedCap} over cap`,
       };
     }
     case 'push_memory': {

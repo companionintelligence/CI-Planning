@@ -4,7 +4,12 @@ import { embed } from '../mcp/ollama.js';
 import { logger } from '../lib/logger.js';
 import { currentOwnerId } from '../lib/context.js';
 import { promotePossible } from '../services/possibles.js';
-import { EXCLUDE_REVIEWED_SQL, ONLY_REVIEWED_SQL, REVIEW_SOURCE_PARAMS } from '../services/review-gate.js';
+import {
+  excludeReviewedSql,
+  onlyReviewedSql,
+  reviewSourceKinds,
+  reviewSourceKindsFor,
+} from '../services/review-gate.js';
 // The cosine SIMILARITY this file's dedupe decisions are made with — moved to lib so
 // the classification exemplar index scores against the same one (NOT triality's
 // squashed distance, which is a different function despite the similar name).
@@ -51,14 +56,16 @@ export async function promotePossibles(
 ): Promise<PromoteResult> {
   // Review-gated sources are excluded HERE, not at the producer: this sweeper runs
   // unconditionally from nightly_grooming and promote_possibles, so a suggestion left
-  // `pending` by its producer would otherwise be promoted at 02:00.
+  // `pending` by its producer would otherwise be promoted at 02:00. The exclusion follows
+  // this owner's trust mode, so Memory is swept only for a Hands-off owner.
+  const kinds = await reviewSourceKindsFor(owner);
   const pending = await store()
     .prepare(
       `SELECT id, proposed_owner_id FROM possible_tasks
         WHERE status = 'pending' AND (proposed_owner_id = ?${opts.claimLegacy ? ' OR proposed_owner_id IS NULL' : ''})
-          AND ${EXCLUDE_REVIEWED_SQL}`,
+          AND ${excludeReviewedSql(kinds)}`,
     )
-    .all<{ id: string; proposed_owner_id: string | null }>(owner, ...REVIEW_SOURCE_PARAMS);
+    .all<{ id: string; proposed_owner_id: string | null }>(owner, ...kinds);
 
   let promoted = 0;
   let failed = 0;
@@ -157,7 +164,9 @@ export interface DedupeResult {
  * omitting `opts.owner` keeps the historical whole-table sweep for ad-hoc use.
  *
  * `opts.scope` partitions the pool by review gate, and is REQUIRED once email
- * suggestions linger as `pending`: an unpartitioned pass compares a fresh gcal/text
+ * suggestions linger as `pending`. The partition follows the owner's trust mode (Memory
+ * is reviewed unless Hands-off). Without `opts.owner` the Balanced partition is used,
+ * the conservative choice. An unpartitioned pass compares a fresh gcal/text
  * possible against a lingering email one and — because rows are ordered `id ASC` and
  * uuid7 is time-ordered — marks the NEWER, non-email row `duplicate`. That would be a
  * silent regression for a producer this feature never meant to touch. Omitting `scope`
@@ -173,9 +182,10 @@ export async function dedupePossibles(
 ): Promise<DedupeResult> {
   const threshold = opts.threshold ?? 0.92;
   const embedFn = opts.embedFn ?? embed; // injectable for tests (avoids cross-file module mocks)
+  const kinds = opts.scope ? (opts.owner ? await reviewSourceKindsFor(opts.owner) : reviewSourceKinds()) : [];
   const scopeSql =
-    opts.scope === 'auto' ? ` AND ${EXCLUDE_REVIEWED_SQL}` : opts.scope === 'review' ? ` AND ${ONLY_REVIEWED_SQL}` : '';
-  const scopeParams = opts.scope ? REVIEW_SOURCE_PARAMS : [];
+    opts.scope === 'auto' ? ` AND ${excludeReviewedSql(kinds)}` : opts.scope === 'review' ? ` AND ${onlyReviewedSql(kinds)}` : '';
+  const scopeParams = kinds;
   const pending = await (
     opts.owner
       ? store()

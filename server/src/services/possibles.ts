@@ -11,7 +11,7 @@ import { localDateInTZ } from '../lib/tz.js';
 import { autoScheduleOnIngest, placeStartAnchoredTask } from '../engine/autoplan.js';
 import { ownerTimezone } from '../engine/recurrence-generate.js';
 import { dedupePossibles } from '../agents/groom.js';
-import { requiresReview } from './review-gate.js';
+import { requiresReview, trustModeFor } from './review-gate.js';
 import { attachMachinePeople, resolveOrCreateByEmail, selfPersonId } from './people.js';
 import { updateTask } from './tasks.js';
 
@@ -381,8 +381,8 @@ export interface PromoteAllResult {
  * promote+dismiss surface is untouched).
  *
  * Review-gated sources (services/review-gate.ts) stay `pending` for the owner to approve.
- * Email can mention another person's commitment; Memory events also need an explicit
- * choice before they become tasks.
+ * Email can mention another person's commitment, so it always waits. Memory events wait
+ * unless the owner is Hands-off (Auto), where they promote and auto-schedule like any other.
  *
  * Order per the module docstring's SSE contract: (1) inline semantic dedupe (the
  * nightly groom step moved up; owner-scoped; embeddings unavailable → skip gracefully
@@ -403,7 +403,8 @@ export async function promoteAllPending(
   // 'auto' scope on BOTH halves: review-gated sources are never auto-promoted,
   // and must not be compared against the auto pool either — see dedupePossibles' docstring.
   const dd = await dedupePossibles({ owner, embedFn: opts.embedFn, scope: 'auto' });
-  const pending = (await listPossibles(owner, 'pending')).filter((p) => !requiresReview(p.sourceKind));
+  const mode = await trustModeFor(owner);
+  const pending = (await listPossibles(owner, 'pending')).filter((p) => !requiresReview(p.sourceKind, mode));
 
   let promoted = 0;
   let failed = 0;

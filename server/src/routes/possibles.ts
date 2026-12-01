@@ -4,7 +4,7 @@ import { logger } from '../lib/logger.js';
 import { toApiList, taskToApi } from '../lib/serialize.js';
 import { currentOwnerId } from '../lib/context.js';
 import { listPossibles, promotePossible, mergePossible, dismissPossible, detectedPeopleByPossible } from '../services/possibles.js';
-import { requiresReview } from '../services/review-gate.js';
+import { requiresReview, trustModeFor } from '../services/review-gate.js';
 import { autoScheduleOnIngest, placeStartAnchoredTask } from '../engine/autoplan.js';
 import { stage } from '../services/flight-plan.js';
 
@@ -23,9 +23,11 @@ export function possiblesRouter() {
   const router = new Router();
 
   // GET /api/possible-tasks[?review=1]
-  // `review=1` narrows to the review-gated sources (email and Companion Memory) — the
-  // queue the client's task inbox renders. Without it the response is unchanged, so every
-  // existing consumer (and the characterization snapshot) sees exactly what it did.
+  // `review=1` narrows to the review-gated sources — the queue the client's task inbox
+  // renders. Email is always in it; Companion Memory is in it unless the owner is
+  // Hands-off, when Memory suggestions promote on their own. Without `review` the response
+  // is unchanged, so every existing consumer (and the characterization snapshot) sees
+  // exactly what it did.
   //
   // Also excludes fixture-sourced rows (agents/ingest.ts stamps source_payload.fixture
   // when GOOGLE_MODE=fixture — no real account connected): with no real inbox behind it
@@ -34,9 +36,11 @@ export function possiblesRouter() {
   // (seed/test tooling reads them directly) — only this review-gated surface hides them.
   router.get('/api/possible-tasks', async (ctx) => {
     const { status = 'pending', review } = ctx.query as Record<string, string>;
-    const rows = await listPossibles(currentOwnerId(), status);
+    const owner = currentOwnerId();
+    const rows = await listPossibles(owner, status);
+    const mode = review ? await trustModeFor(owner) : undefined;
     const filtered = review
-      ? rows.filter((r) => requiresReview(r.sourceKind) && !(r.sourcePayload as { fixture?: boolean } | null)?.fixture)
+      ? rows.filter((r) => requiresReview(r.sourceKind, mode) && !(r.sourcePayload as { fixture?: boolean } | null)?.fixture)
       : rows;
     // 0151: who ingest recognised on each suggestion, so the owner sees it BEFORE
     // approving — the point of detecting at suggestion time rather than after.
