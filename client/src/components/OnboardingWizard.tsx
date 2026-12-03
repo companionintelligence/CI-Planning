@@ -282,7 +282,7 @@ export function OnboardingWizard() {
           </Show>
 
           <Show when={onboardingStep() === 4}>
-            <DayTypeSetup dayType={setupDayType()} onBack={() => setOnboardingStep(3)} onNext={() => { setSetupDayType('workday'); setOnboardingStep(5); }} onSkip={() => { setSetupDayType('workday'); setOnboardingStep(5); }} skipLabel="Skip Workday setup" onAddType={async () => {
+            <DayTypeSetup dayType={setupDayType()} wake={wakeTime()} bed={bedTime()} onBack={() => setOnboardingStep(3)} onNext={() => { setSetupDayType('workday'); setOnboardingStep(5); }} onSkip={() => { setSetupDayType('workday'); setOnboardingStep(5); }} skipLabel="Skip Workday setup" onAddType={async () => {
               const label = window.prompt('Name your day type (for example, Holiday):')?.trim();
               if (!label) return;
               const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `day-${Date.now()}`;
