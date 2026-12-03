@@ -4,7 +4,7 @@ import {
   prefs, refetchPrefs, showToast, onboardingStep, setOnboardingStep, onboardingForceOpen, setOnboardingForceOpen,
   setOnboardingSampleDataAllowed, plannerAxisState, setPlannerCollapseBounds,
 } from '../stores/index.js';
-import { FTUE_RESUME_KEY } from '../lib/onboarding.js';
+import { CONNECT_RESULT_KEY, FTUE_RESUME_KEY } from '../lib/onboarding.js';
 import { topCollapseEnd, bottomCollapseStart } from '../lib/day-axis.js';
 import { buildPlannerViewPrefs } from '../lib/view-prefs.js';
 import { TRUST_OPTIONS, type TrustMode } from './TrustModal.js';
@@ -218,6 +218,13 @@ export function OnboardingWizard() {
     const g = q.get('google');
     if (!g) return; // marker set but no return param yet — still out on the consent screen
     localStorage.removeItem(FTUE_RESUME_KEY);
+    // The planner tab that started this connect is waiting for the outcome. Hand it over, then
+    // close this consent tab. The browser allows the close only for a tab the planner opened.
+    localStorage.setItem(CONNECT_RESULT_KEY, JSON.stringify({
+      status: g === 'connected' ? 'connected' : 'error',
+      reason: q.get('reason') ?? '',
+    }));
+    window.close();
     if (g === 'connected') {
       showToast('Google account connected', 'success');
       setOnboardingStep(8);

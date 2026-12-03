@@ -414,8 +414,10 @@ describe('OnboardingWizard', () => {
       });
     });
 
-    it('Step 7 (Connect): Connect Google is disabled until liveEnabled, and navigates on click', async () => {
+    it('Step 7 (Connect): Connect Google is disabled until liveEnabled, and opens the consent screen in its own tab', async () => {
       const originalHref = window.location.href;
+      const consentTab = { location: { href: '' }, close: vi.fn() };
+      const openSpy = vi.spyOn(window, 'open').mockReturnValue(consentTab as unknown as Window);
       setPrefs({ onboarded_at: null });
       mount();
       await advanceToConnectStep();
@@ -428,8 +430,10 @@ describe('OnboardingWizard', () => {
 
       fireEvent.click(screen.getByText('Connect Google'));
       await waitFor(() => expect(googleStartMock).toHaveBeenCalled());
+      expect(openSpy).toHaveBeenCalledWith('about:blank', '_blank');
       expect(localStorage.getItem('cp-ftue-resume')).toBe('1');
 
+      openSpy.mockRestore();
       window.history.replaceState({}, '', originalHref); // navigation is stubbed in jsdom; restore
     });
 
@@ -488,20 +492,20 @@ describe('OnboardingWizard', () => {
       expect(runNowMock).not.toHaveBeenCalled();
     });
 
-    it('Step 7: Skip/Back/Next are disabled while "Connect Google" is in flight (adversarial-review fix)', async () => {
-      let resolveStart!: (v: { url: string }) => void;
-      googleStartMock.mockImplementation(() => new Promise((resolve) => { resolveStart = resolve; }));
+    it('Step 7: Skip, Back and Next stay usable while "Connect Google" is in flight', async () => {
+      googleStartMock.mockImplementation(() => new Promise(() => {}));
+      const openSpy = vi.spyOn(window, 'open').mockReturnValue({ location: { href: '' }, close: vi.fn() } as unknown as Window);
       setPrefs({ onboarded_at: null });
       setIntegrationsValue({ ...OFF_INTEGRATIONS, google: { ...OFF_INTEGRATIONS.google, liveEnabled: true } });
       mount();
       await advanceToConnectStep();
 
       fireEvent.click(screen.getByText('Connect Google'));
-      await waitFor(() => expect((screen.getByText('Skip') as HTMLButtonElement).disabled).toBe(true));
-      expect((screen.getByText('Back') as HTMLButtonElement).disabled).toBe(true);
-      expect((screen.getByText('Next') as HTMLButtonElement).disabled).toBe(true);
-
-      resolveStart({ url: 'https://accounts.google.com/o/oauth2/consent' });
+      await waitFor(() => expect(screen.getByText('Connecting…')).toBeTruthy());
+      expect((screen.getByText('Skip') as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByText('Back') as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByText('Next') as HTMLButtonElement).disabled).toBe(false);
+      openSpy.mockRestore();
     });
 
     it('Step 7: "Try with sample data" stays on the step when the seed fails', async () => {
@@ -713,13 +717,18 @@ describe('OnboardingWizard', () => {
       setOnboardingStepValue(2); // the fresh-boot default, NOT the step the user was on
       setOnboardingForceOpenValue(false); // also reset by the fresh boot
 
+      const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => undefined); // jsdom's close tears the page down
       mount();
 
       await waitFor(() => expect(toastMock).toHaveBeenCalledWith('Google account connected', 'success'));
       await screen.findByText('Trust dial'); // successful OAuth return resumes at the trust step
       expect(localStorage.getItem('cp-ftue-resume')).toBeNull();
       expect(window.location.search).toBe('');
+      expect(JSON.parse(localStorage.getItem('cp-ftue-connect-result') ?? 'null')).toEqual({ status: 'connected', reason: '' });
+      expect(closeSpy).toHaveBeenCalled();
 
+      closeSpy.mockRestore();
+      localStorage.removeItem('cp-ftue-connect-result');
       window.history.replaceState({}, '', '/'); // restore for other tests
     });
 
@@ -730,11 +739,15 @@ describe('OnboardingWizard', () => {
       setOnboardingStepValue(2);
       setOnboardingForceOpenValue(false);
 
+      const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => undefined);
       mount();
 
       await waitFor(() => expect(toastMock).toHaveBeenCalledWith('Google connect failed: access_denied', 'error'));
       await screen.findByText('Connect a source'); // the user can retry the connection
+      expect(JSON.parse(localStorage.getItem('cp-ftue-connect-result') ?? 'null')).toEqual({ status: 'error', reason: 'access_denied' });
 
+      closeSpy.mockRestore();
+      localStorage.removeItem('cp-ftue-connect-result');
       window.history.replaceState({}, '', '/');
     });
   });
