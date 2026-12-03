@@ -68,7 +68,7 @@ function chooseTime(label: string, value: string) {
 }
 
 function chooseDay(label: string, value: string) {
-  fireEvent.click(screen.getByRole('button', { name: label }));
+  fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + label + '(:|$)') }));
   fireEvent.click(document.querySelector(`[data-date="${value}"]`) as HTMLButtonElement);
 }
 

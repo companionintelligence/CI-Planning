@@ -25,6 +25,11 @@ vi.mock('../stores/index.js', async () => {
   const [state] = createSignal({ topExpanded: false, bottomExpanded: false });
   return {
     setElementModal: vi.fn(),
+    // Read by the component since #704: the colour source, the tag list, and the pattern and connection prefs.
+    textureColorSource: () => ({}),
+    tags: () => [],
+    patternPrefs: () => ({ prefs: {} }),
+    connectionPrefs: () => ({ prefs: {} }),
     categoryPrefs: () => ({ prefs: {} }),
     // Phase 7 — the component reads this for the stranded-block treatment.
     conflictedBlockIds: () => new Set<string>(),

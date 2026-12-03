@@ -16,6 +16,11 @@ vi.mock('../stores/index.js', async () => {
   const [state, setState] = createSignal({ ...DEFAULT });
   return {
     setElementModal: vi.fn(),
+    // Read by the component since #704: the colour source, the tag list, and the pattern and connection prefs.
+    textureColorSource: () => ({}),
+    tags: () => [],
+    patternPrefs: () => ({ prefs: {} }),
+    connectionPrefs: () => ({ prefs: {} }),
     // Chips colour via blockColorVar(block, categoryPrefs) — same source as the Planner.
     categoryPrefs: () => ({ prefs: {} }),
     // Phase 7 — the component reads this for the stranded-block treatment.

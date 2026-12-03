@@ -415,7 +415,7 @@ describe('dismissalView: the examples-stored marker', () => {
     const s = rate([row('2026-10-05', 6, 2), row('2026-10-12', 6, 2, { hinted: 1 })]);
     expect(s.chart?.caption).toContain(COMMON.chartCaption);
     expect(s.chart?.caption).toContain(
-      'The dashed line marks the first reading taken after a set of past dismissals was stored. It does not show that any email was read with one.',
+      'The dashed line marks the first reading taken after a set of past dismissals was stored. It does not show that any suggestion was read with one.',
     );
   });
 
