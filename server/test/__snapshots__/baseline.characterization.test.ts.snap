@@ -399,6 +399,7 @@ exports[`behavior baseline — read API serialization > serializes the canonical
   "tags": [
     {
       "categories": [],
+      "color_token": null,
       "count": 0,
       "direction_optouts": [],
       "directions": [],
@@ -411,6 +412,7 @@ exports[`behavior baseline — read API serialization > serializes the canonical
     },
     {
       "categories": [],
+      "color_token": null,
       "count": 1,
       "direction_optouts": [],
       "directions": [],
@@ -423,6 +425,7 @@ exports[`behavior baseline — read API serialization > serializes the canonical
     },
     {
       "categories": [],
+      "color_token": null,
       "count": 1,
       "direction_optouts": [],
       "directions": [],
@@ -1769,6 +1772,7 @@ exports[`behavior baseline — schema shape > preserves every table and column n
   },
   {
     "columns": [
+      "color_token",
       "id",
       "is_base",
       "kind",
