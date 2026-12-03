@@ -6,6 +6,7 @@ import {
   Target, TreePine, Utensils, Users, Wrench, Brain, Bed,
 } from 'lucide-solid';
 import type { Component } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { api, type PatternRange, type Tag } from '../../lib/api.js';
 import { PATTERN_COLORS, colorVar } from '../../lib/pattern-meta.js';
 import { refetchPatternBlocks, refetchPatternPrefs, refetchTags, showToast } from '../../stores/index.js';
@@ -101,8 +102,8 @@ export function WeekdayTypesStep(props: { onBack: () => void; onNext: () => void
   </div>;
 }
 
+// The component is resolved inside the JSX prop, so it re-reads `props.name` whenever the
+// owner picks another icon. Looking it up in the function body ran once and froze the icon.
 function IconFor(props: { name: string; size: number }) {
-  const item = ICONS.find(([name]) => name === props.name);
-  const Icon = item?.[1] ?? House;
-  return <Icon size={props.size} strokeWidth={1.8}/>;
+  return <Dynamic component={ICONS.find(([name]) => name === props.name)?.[1] ?? House} size={props.size} strokeWidth={1.8}/>;
 }
