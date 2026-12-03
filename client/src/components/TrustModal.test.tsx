@@ -15,18 +15,18 @@ import { TrustTrigger, TrustModal, TRUST_OPTIONS, trustLabel } from './TrustModa
 describe('the collapsed trigger', () => {
   it('names the mode actually in force — including the one the old toggle could not show', () => {
     const { unmount } = render(() => <TrustTrigger mode="cautious" onOpen={() => {}} />);
-    expect(screen.getByText('Cautious')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Automation level: Cautious' })).toBeTruthy();
     unmount();
     render(() => <TrustTrigger mode="hands_off" onOpen={() => {}} />);
-    expect(screen.getByText('Hands-off')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Automation level: Hands-off' })).toBeTruthy();
   });
 
   it('falls back to Balanced for an absent or unknown mode, matching the column default', () => {
     const { unmount } = render(() => <TrustTrigger mode={undefined} onOpen={() => {}} />);
-    expect(screen.getByText('Balanced')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Automation level: Balanced' })).toBeTruthy();
     unmount();
     render(() => <TrustTrigger mode="bogus" onOpen={() => {}} />);
-    expect(screen.getByText('Balanced')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Automation level: Balanced' })).toBeTruthy();
   });
 
   it('opens on click', () => {
