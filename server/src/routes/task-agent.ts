@@ -8,6 +8,8 @@ import { taskMetrics } from '../services/task-metrics.js';
 import { listSharedTasks } from '../services/shared-tasks.js';
 import { newId } from '../lib/ids.js';
 import { writeAudit } from '../lib/audit.js';
+import { listPossibles } from '../services/possibles.js';
+import { requiresReview, trustModeFor } from '../services/review-gate.js';
 
 type TaskSummary = { id: string; title: string; status: string; priority: number; due_at: string | null; scheduled_for: string | null; task_time: string | null; completed_at: string | null; direction_tags?: string | null; shared?: boolean };
 type BlockSummary = { id: string; title: string; start_at: string; end_at: string; status: string; tag: string | null };
@@ -21,7 +23,23 @@ type Action =
   | { kind: 'update_task'; task_id: string; title?: string; priority?: number; scheduled_for?: string | null; task_time?: string | null; status?: 'open' | 'done' }
   | { kind: 'add_note'; task_id: string; body: string }
   | { kind: 'draft_task'; task_id: string; title?: string; priority?: number; scheduled_for?: string; task_time?: string; notes?: string }
-  | { kind: 'move_task'; task_id: string; source_objective_id?: string; target_objective_id: string };
+  | { kind: 'move_task'; task_id: string; source_objective_id?: string; target_objective_id: string }
+  | { kind: 'promote_suggestion'; possible_task_id: string; suggestion_title: string; mode: SuggestionMode; title?: string; scheduled_for?: string; task_time?: string; estimated_minutes?: number }
+  | { kind: 'merge_suggestion'; possible_task_id: string; suggestion_title: string; task_id: string }
+  | { kind: 'dismiss_suggestion'; possible_task_id: string; suggestion_title: string };
+type SuggestionMode = 'task' | 'flight_plan' | 'schedule' | 'someday';
+const SUGGESTION_MODES: readonly SuggestionMode[] = ['task', 'flight_plan', 'schedule', 'someday'];
+/** A pending possible task as the assistant sees it. `waiting` = it needs the owner's approval. */
+type SuggestionSummary = {
+  id: string;
+  title: string;
+  source_kind: string | null;
+  waiting: boolean;
+  proposed_scheduled_for: string | null;
+  proposed_task_time: string | null;
+  proposed_estimated_minutes: number | null;
+};
+const sourceLabel = (kind: string | null) => kind === 'gmail' ? 'email' : kind === 'memory' ? 'Companion Memory' : kind ?? 'another source';
 
 const dateValid = (value: unknown): value is string => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -97,6 +115,21 @@ export function taskAgentRouter() {
       store().prepare(`SELECT tb.id, tb.title, tb.start_at, tb.end_at, tb.status, COALESCE((SELECT group_concat(t.name, ', ') FROM entity_tags et JOIN tags t ON t.id = et.tag_id WHERE et.entity_kind = 'time_block' AND et.entity_id = tb.id AND et.level = 1), tb.tag) AS tag FROM time_blocks tb WHERE tb.owner_id = ? AND tb.block_kind = 'timeblock' AND tb.start_at BETWEEN ? AND ? ORDER BY tb.start_at LIMIT 250`).all<BlockSummary>(owner, new Date(Date.now() - 2 * 86400000).toISOString(), new Date(Date.now() + 30 * 86400000).toISOString()),
     ]);
     const timezone = await ownerTimezone(owner);
+    // The task inbox, read the same way the MCP does (owner-scoped pending possibles,
+    // without fixture rows). `waiting` marks what needs the owner's approval in this trust mode.
+    const trustMode = await trustModeFor(owner);
+    const suggestionRows: SuggestionSummary[] = (await listPossibles(owner, 'pending'))
+      .filter((row) => !(row.sourcePayload as { fixture?: boolean } | null)?.fixture)
+      .map((row) => ({
+        id: row.id,
+        title: row.rawTitle,
+        source_kind: row.sourceKind ?? null,
+        waiting: requiresReview(row.sourceKind, trustMode),
+        proposed_scheduled_for: row.proposedScheduledFor ?? null,
+        proposed_task_time: row.proposedTaskTime ?? null,
+        proposed_estimated_minutes: row.proposedEstimatedMinutes ?? null,
+      }));
+    const suggestionById = new Map(suggestionRows.map((row) => [row.id, row]));
     const todayLocal = new Date().toLocaleDateString('en-CA', { timeZone: timezone });
     const readableTasks: TaskSummary[] = [...allTasks, ...sharedTasks.map((task) => ({ id: task.id, title: task.title, status: task.status, priority: task.priority, due_at: task.due_at, scheduled_for: null, task_time: null, completed_at: null, shared: true }))];
     const broadTaskRequest = /\b(?:all|every|each|open|incomplete|unfinished)\b/i.test(text) && /\b(tasks?|everything)\b/i.test(text);
@@ -163,6 +196,18 @@ export function taskAgentRouter() {
         return;
       }
     }
+    // Inbox read: answered from the data, not the model, so the list is exact.
+    if (readOnly && /\b(?:inbox|suggestions?|suggested tasks?)\b/i.test(text)) {
+      const waiting = suggestionRows.filter((row) => row.waiting);
+      const listed = waiting.slice(0, 8).map((row) => `“${row.title}” (${sourceLabel(row.source_kind)})`).join(', ');
+      ctx.body = {
+        reply: waiting.length
+          ? `${waiting.length} ${waiting.length === 1 ? 'suggestion is' : 'suggestions are'} waiting in your inbox: ${listed}${waiting.length > 8 ? `, and ${waiting.length - 8} more` : ''}. Ask me to promote, merge or dismiss any of them.`
+          : 'Your inbox is empty.',
+        actions: [], tasks: [], objectives: [], suggestions: waiting.slice(0, 25),
+      };
+      return;
+    }
     const newTaskListRequest = /\b(?:create|add|make|draft|update)\b[\s\S]*\b(?:tasks|list|timeslot|time block)\b/i.test(text);
     const recent = Array.isArray(body.history) ? body.history.slice(-6).filter((entry): entry is { role: string; text: string } =>
       !!entry && typeof entry === 'object' && ['user', 'assistant'].includes(entry.role) && typeof entry.text === 'string').map((entry) => ({ role: entry.role, text: entry.text.slice(0, 500) })) : [];
@@ -181,6 +226,9 @@ export function taskAgentRouter() {
       `When the user answers a clarifying question, continue the original request using that answer. Example: after asking which time block, if they reply "don't put them in a time block, create them individually", draft individual tasks with the original names and estimates and omit target_block_id. Do not ask them to repeat the task list. If an essential detail remains ambiguous, ask one focused follow-up and return no actions. Never invent IDs, dates, or task names. ` +
       `Current screen: ${JSON.stringify(screen)}. Your tasks matching the request (including archived tasks): ${JSON.stringify(newTaskListRequest ? [] : taskRows.slice(0, 35))}. Shared tasks (read only): ${JSON.stringify(newTaskListRequest ? [] : readRows.filter((task) => task.shared).slice(0, 12))}. Objectives and task links: ${JSON.stringify(newTaskListRequest ? [] : objectives.slice(0, 50))}. Existing time blocks available for placement, with their direction tags: ${JSON.stringify(blocksForPlan)}. ` +
       `When drafting tasks, use a tagged block only when the user explicitly requests scheduling or names that block. Otherwise keep tasks as individual drafts and mention matching tagged blocks as optional destinations in the reply; the review UI lets the user select one before applying. A task's direction tag should match a block tag for placement. ` +
+      `Task inbox suggestions (pending; "waiting" ones need the owner's approval, the others promote automatically): ${JSON.stringify(suggestionRows.slice(0, 40))}. ` +
+      `For a suggestion use {"kind":"promote_suggestion","possible_task_id":"exact ID from the task inbox suggestions","mode":"task|flight_plan|schedule|someday (default task)","scheduled_for":"YYYY-MM-DD, required for schedule mode","task_time":"HH:MM optional","estimated_minutes":5..480 optional,"title":"optional override"}; ` +
+      `{"kind":"merge_suggestion","possible_task_id":"exact ID","task_id":"exact ID from tasks"} folds a suggestion into an existing task; {"kind":"dismiss_suggestion","possible_task_id":"exact ID"} removes it. Use these only for a suggestion the user names, numbers or asks about. Never promote, merge or dismiss a suggestion the user did not mention. ` +
       `Recent conversation: ${JSON.stringify(recent)}. User request: ${JSON.stringify(text)}`,
       { purpose: 'plan_instruct', tier: 'quality', ...(agentModel ? { model: agentModel } : {}), timeoutMs: 45_000, think: false },
     ));
@@ -244,6 +292,30 @@ export function taskAgentRouter() {
             (a.source_objective_id !== undefined && (typeof a.source_objective_id !== 'string' || !currentLinks.includes(a.source_objective_id))) ||
             (a.source_objective_id === undefined && currentLinks.length > 0)) { invalid = true; break; }
         actions.push({ kind: 'move_task', task_id: a.task_id, target_objective_id: a.target_objective_id, ...(typeof a.source_objective_id === 'string' ? { source_objective_id: a.source_objective_id } : {}) });
+      } else if (a.kind === 'promote_suggestion') {
+        const suggestion = typeof a.possible_task_id === 'string' ? suggestionById.get(a.possible_task_id) : undefined;
+        const mode = a.mode === undefined ? 'task' : a.mode;
+        if (!suggestion || !SUGGESTION_MODES.includes(mode as SuggestionMode) ||
+            (mode === 'schedule' && !dateValid(a.scheduled_for)) ||
+            (a.scheduled_for !== undefined && !dateValid(a.scheduled_for)) ||
+            (a.task_time !== undefined && !timeValid(a.task_time)) ||
+            (a.estimated_minutes !== undefined && (!Number.isInteger(a.estimated_minutes) || (a.estimated_minutes as number) < 5 || (a.estimated_minutes as number) > 480)) ||
+            (a.title !== undefined && (typeof a.title !== 'string' || !a.title.trim() || a.title.length > 300))) { invalid = true; break; }
+        actions.push({
+          kind: 'promote_suggestion', possible_task_id: suggestion.id, suggestion_title: suggestion.title, mode: mode as SuggestionMode,
+          ...(typeof a.title === 'string' ? { title: a.title.trim() } : {}),
+          ...(dateValid(a.scheduled_for) ? { scheduled_for: a.scheduled_for } : {}),
+          ...(timeValid(a.task_time) ? { task_time: a.task_time } : {}),
+          ...(Number.isInteger(a.estimated_minutes) ? { estimated_minutes: a.estimated_minutes as number } : {}),
+        });
+      } else if (a.kind === 'merge_suggestion') {
+        const suggestion = typeof a.possible_task_id === 'string' ? suggestionById.get(a.possible_task_id) : undefined;
+        if (!suggestion || typeof a.task_id !== 'string' || !knownTasks.has(a.task_id)) { invalid = true; break; }
+        actions.push({ kind: 'merge_suggestion', possible_task_id: suggestion.id, suggestion_title: suggestion.title, task_id: a.task_id });
+      } else if (a.kind === 'dismiss_suggestion') {
+        const suggestion = typeof a.possible_task_id === 'string' ? suggestionById.get(a.possible_task_id) : undefined;
+        if (!suggestion) { invalid = true; break; }
+        actions.push({ kind: 'dismiss_suggestion', possible_task_id: suggestion.id, suggestion_title: suggestion.title });
       } else { invalid = true; break; }
     }
     if (invalid || actions.length > 4) { ctx.body = { reply: 'I could not match that safely. Please name the task and the change you want.', actions: [], tasks: [], objectives: [] }; return; }

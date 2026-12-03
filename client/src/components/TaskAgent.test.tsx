@@ -8,13 +8,18 @@ const create = vi.fn();
 const addTasks = vi.fn();
 const updateBlock = vi.fn();
 const refetchTasks = vi.fn();
+const promote = vi.fn();
+const merge = vi.fn();
+const dismiss = vi.fn();
+const refetchSuggestions = vi.fn();
 vi.mock('../lib/api.js', () => ({ api: {
   taskAgent: { plan: (...args: unknown[]) => plan(...args), place: (...args: unknown[]) => place(...args) },
   tasks: { create: (...args: unknown[]) => create(...args), update: (...args: unknown[]) => update(...args) },
   blocks: { addTasks: (...args: unknown[]) => addTasks(...args), update: (...args: unknown[]) => updateBlock(...args) },
   objectives: { moveTask: vi.fn(), linkTask: vi.fn() },
+  possibles: { promote: (...args: unknown[]) => promote(...args), merge: (...args: unknown[]) => merge(...args), dismiss: (...args: unknown[]) => dismiss(...args) },
 } }));
-vi.mock('../stores/index.js', () => ({ refetchTasks: (...args: unknown[]) => refetchTasks(...args), refetchObjectives: vi.fn(), refetchBlocks: vi.fn() }));
+vi.mock('../stores/index.js', () => ({ refetchTasks: (...args: unknown[]) => refetchTasks(...args), refetchObjectives: vi.fn(), refetchBlocks: vi.fn(), refetchSuggestions: (...args: unknown[]) => refetchSuggestions(...args) }));
 vi.mock('../stores/selection.js', () => ({ setActiveTask: vi.fn() }));
 vi.mock('../stores/ui.js', () => ({ revealDetails: vi.fn() }));
 
@@ -86,6 +91,27 @@ describe('task assistant review', () => {
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     expect(create).toHaveBeenNthCalledWith(2, { title: 'Feed the cats', estimated_minutes: 15 });
     await waitFor(() => expect(addTasks).toHaveBeenCalledWith('b1', ['new-1', 'new-2']));
+  });
+
+  it('applies inbox suggestion actions through the possibles API only after review', async () => {
+    plan.mockResolvedValueOnce({ reply: 'I can handle those.', actions: [
+      { kind: 'promote_suggestion', possible_task_id: 'p1', suggestion_title: 'Attend the planning review', mode: 'schedule', scheduled_for: '2026-12-03', task_time: '09:30' },
+      { kind: 'merge_suggestion', possible_task_id: 'p2', suggestion_title: 'Reply to the vendor', task_id: 't1' },
+      { kind: 'dismiss_suggestion', possible_task_id: 'p3', suggestion_title: 'Old reminder' },
+    ], tasks: [{ id: 't1', title: 'Call Sam' }], objectives: [] });
+    promote.mockResolvedValue({ task: { id: 'new-p1' } });
+    merge.mockResolvedValue({ task: { id: 't1' } });
+    dismiss.mockResolvedValue({ ok: true });
+    render(() => <TaskAgent open onClose={vi.fn()} />);
+    fireEvent.input(screen.getByLabelText('Message the task assistant'), { target: { value: 'Handle the inbox' } });
+    fireEvent.click(screen.getByText('Send'));
+    await waitFor(() => expect(screen.getByText('Confirm')).toBeTruthy());
+    expect(promote).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Confirm'));
+    await waitFor(() => expect(promote).toHaveBeenCalledWith('p1', { mode: 'schedule', scheduled_for: '2026-12-03', task_time: '09:30' }));
+    await waitFor(() => expect(merge).toHaveBeenCalledWith('p2', 't1'));
+    await waitFor(() => expect(dismiss).toHaveBeenCalledWith('p3'));
+    await waitFor(() => expect(refetchSuggestions).toHaveBeenCalled());
   });
 
   it('keeps the focused duration field inside a scrollable review when the keyboard opens', async () => {
