@@ -437,8 +437,8 @@ describe('OnboardingWizard', () => {
       window.history.replaceState({}, '', originalHref); // navigation is stubbed in jsdom; restore
     });
 
-    it('Step 7 (Connect), in the app shell: no Connect Google, says where to connect it, and the rest of the step works', async () => {
-      // The consent screen is a redirect the shell cannot return from (supportsRedirectFlows).
+    it('Step 7 (Connect), in the app shell: Connect Google goes through the in-app connector, and the rest of the step works', async () => {
+      // The shell has no second window, so Connect Google keeps the in-app round trip (beginNativeConnector).
       vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
       try {
         setPrefs({ onboarded_at: null });
@@ -446,9 +446,9 @@ describe('OnboardingWizard', () => {
         mount();
         await advanceToConnectStep();
 
-        expect(screen.queryByText('Connect Google')).toBeNull();
-        expect(screen.getByText(/Google is connected from a browser, not from this app/)).toBeInTheDocument();
-        expect(screen.getByText(/You can also explore with sample data/)).toBeInTheDocument();
+        expect(screen.getByText('Connect Google')).toBeInTheDocument();
+        expect(screen.queryByText(/Google is connected from a browser, not from this app/)).toBeNull();
+        expect(screen.getByText(/explore with sample data first/)).toBeInTheDocument();
         await screen.findByText('Try with sample data');
         expect((screen.getByText('Next') as HTMLButtonElement).disabled).toBe(false);
         expect(googleStartMock).not.toHaveBeenCalled();
@@ -466,7 +466,7 @@ describe('OnboardingWizard', () => {
         mount();
         await advanceToConnectStep();
 
-        expect(screen.getByText(/Google is connected from a browser, not from this app/)).toBeInTheDocument();
+        expect(screen.getByText('Connect Google')).toBeInTheDocument();
         expect(screen.queryByText(/explore with sample data/)).toBeNull();
         expect(screen.queryByText('Try with sample data')).toBeNull();
       } finally {

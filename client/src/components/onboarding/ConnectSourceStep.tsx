@@ -15,9 +15,10 @@ import { MemoryAndAiPanel } from './MemoryAndAiPanel.js';
  * OAuth logic here. The resume marker lets the wizard (not Settings.tsx) claim the
  * `?google=` param when the browser lands back after the consent screen.
  *
- * Not offered in the Capacitor app shell: the consent screen is a redirect the shell cannot
- * return from (see `supportsRedirectFlows`). The step says where to connect instead, and the
- * sample-data path and Skip / Next work as ever.
+ * In a plain browser the consent screen opens in its own tab (see `supportsRedirectFlows`). The
+ * Capacitor and desktop shells have no second window, so they use the in-app connector instead
+ * (`beginNativeConnector`). Where neither is available the step says where to connect instead,
+ * and the sample-data path and Skip / Next work as ever.
  */
 export function ConnectSourceStep(props: { onNext: () => void; onBack: () => void; onSkip: () => void }) {
   const [connecting, setConnecting] = createSignal(false);
@@ -190,7 +191,8 @@ export function ConnectSourceStep(props: { onNext: () => void; onBack: () => voi
           }
         >
           <p class="text-xs text-muted-foreground mt-0.5">
-            Pull your email and calendar in automatically, or explore with sample data first.
+            Pull your email and calendar in automatically
+            <Show when={onboardingSampleDataAllowed()}>, or explore with sample data first</Show>.
           </p>
         </Show>
       </div>
