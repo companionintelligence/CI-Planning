@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, waitFor, screen } from '@solidjs/testing-library';
+import { render, fireEvent, waitFor, screen, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { MemoryRouter, Route } from '@solidjs/router';
 import type { Integrations } from '../lib/api.js';
@@ -370,6 +370,22 @@ describe('OnboardingWizard', () => {
         expect.objectContaining({ workday_start: expect.anything() }),
       );
       await screen.findByText('Pattern Tags');
+    });
+
+    it('the icon shown on a tag row changes to the icon the owner picks', async () => {
+      setPrefs({ onboarded_at: null });
+      mount();
+      await advanceToStep2();
+      fireEvent.click(screen.getByText('Next'));
+      await screen.findByText('Pattern Tags');
+      const row = screen.getByLabelText('Home tag name').parentElement!;
+      const shownIcon = () => row.querySelector('svg')!.innerHTML;
+      const houseIcon = shownIcon();
+      fireEvent.click(within(row).getByText('Icon ▾'));
+      const usersIcon = screen.getByRole('button', { name: 'Users' }).querySelector('svg')!.innerHTML;
+      expect(usersIcon).not.toBe(houseIcon);
+      fireEvent.click(screen.getByRole('button', { name: 'Users' }));
+      await waitFor(() => expect(shownIcon()).toBe(usersIcon));
     });
 
     it('saves Pattern Tags, Workday windows, and the default weekday map before continuing', async () => {
