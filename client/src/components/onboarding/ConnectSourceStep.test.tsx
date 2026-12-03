@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { ConnectSourceStep } from './ConnectSourceStep.js';
-import { CONNECT_RESULT_KEY } from '../../lib/onboarding.js';
+import { CONNECT_RESULT_KEY, FTUE_RESUME_KEY } from '../../lib/onboarding.js';
+import { beginNativeConnector } from '../../lib/native-connector-auth.js';
 
 const googleStart = vi.fn();
+// Set per test: true runs the Capacitor / desktop shell path (the in-app connector).
+let nativeShell = false;
 vi.mock('../../lib/api.js', () => ({ api: {
   oauth: { googleStart: (...a: unknown[]) => googleStart(...a) },
   googleConfig: { get: async () => null },
@@ -14,7 +17,7 @@ vi.mock('../../stores/index.js', () => ({
   refetchBlocks: vi.fn(), refetchIntegrations: vi.fn(), refetchTasks: vi.fn(), showToast: vi.fn(),
 }));
 vi.mock('../../lib/flags.js', () => ({ GOOGLE_CONNECT_ENABLED: true }));
-vi.mock('../../lib/server-config.js', () => ({ supportsRedirectFlows: () => true, isNativeShell: () => false }));
+vi.mock('../../lib/server-config.js', () => ({ supportsRedirectFlows: () => true, isNativeShell: () => nativeShell }));
 vi.mock('../../lib/native-connector-auth.js', () => ({ beginNativeConnector: vi.fn() }));
 vi.mock('./MemoryAndAiPanel.js', () => ({ MemoryAndAiPanel: () => null }));
 
@@ -31,6 +34,7 @@ const skipButton = () => screen.getByText('Skip') as HTMLButtonElement;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  nativeShell = false;
   consentTab = { location: { href: '' }, close: vi.fn() };
   vi.spyOn(window, 'open').mockImplementation(() => consentTab as unknown as Window);
 });
@@ -105,5 +109,30 @@ describe('FTUE connect step — Google connect can always be left', () => {
       newValue: JSON.stringify({ status: 'connected' }),
     }));
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('connects through the in-app connector in the Capacitor and desktop shells, with no second window', async () => {
+    nativeShell = true;
+    googleStart.mockResolvedValue({ url: CONSENT_URL });
+    renderStep();
+    fireEvent.click(connectButton());
+    await waitFor(() => expect(beginNativeConnector).toHaveBeenCalledWith(CONSENT_URL, 'google'));
+    expect(googleStart).toHaveBeenCalledWith(true);
+    expect(window.open).not.toHaveBeenCalled();
+    expect(localStorage.getItem(FTUE_RESUME_KEY)).toBe('1');
+    // The shell reloads on return, so the step waits in "Connecting…" with Skip still usable.
+    expect(screen.getByText('Connecting…')).toBeTruthy();
+    expect(skipButton().disabled).toBe(false);
+  });
+
+  it('reports a failed in-app start and re-arms Connect', async () => {
+    nativeShell = true;
+    googleStart.mockResolvedValue({ url: CONSENT_URL });
+    vi.mocked(beginNativeConnector).mockRejectedValueOnce(new Error('Browser unavailable'));
+    renderStep();
+    fireEvent.click(connectButton());
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/Browser unavailable/));
+    expect(connectButton().disabled).toBe(false);
+    expect(localStorage.getItem(FTUE_RESUME_KEY)).toBeNull();
   });
 });

@@ -437,7 +437,7 @@ describe('OnboardingWizard', () => {
       window.history.replaceState({}, '', originalHref); // navigation is stubbed in jsdom; restore
     });
 
-    it('Step 7 (Connect), in the app shell: Connect Google goes through the in-app connector, and the rest of the step works', async () => {
+    it('Step 7 (Connect), in the app shell: Connect Google is offered, and the rest of the step works', async () => {
       // The shell has no second window, so Connect Google keeps the in-app round trip (beginNativeConnector).
       vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
       try {
