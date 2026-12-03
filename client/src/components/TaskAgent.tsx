@@ -4,7 +4,7 @@ import { ModalSheet } from '../ui/index.js';
 import { MicButton } from './MicButton.js';
 import { BulkTaskAdd } from './BulkTaskAdd.js';
 import { api, type TaskAgentAction, type TaskAgentPlan, type TaskAgentScreenContext } from '../lib/api.js';
-import { refetchBlocks, refetchObjectives, refetchTasks, setElementModal } from '../stores/index.js';
+import { refetchBlocks, refetchObjectives, refetchSuggestions, refetchTasks, setElementModal } from '../stores/index.js';
 import { setActiveTask } from '../stores/selection.js';
 import { revealDetails } from '../stores/ui.js';
 
@@ -115,6 +115,14 @@ export function TaskAgent(props: { open: boolean; onClose: () => void; screenCon
     if (action.kind === 'add_note') return `Add note to “${taskName(action, current)}”: ${action.body}`;
     if (action.kind === 'draft_task') return `Fill unsaved fields for “${taskName(action, current)}” — ${Object.entries(action).filter(([key]) => !['kind', 'task_id'].includes(key)).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value}`).join(', ')}`;
     if (action.kind === 'move_task') return `Move “${taskName(action, current)}” to ${current.objectives.find((objective) => objective.id === action.target_objective_id)?.title ?? 'objective'}`;
+    if (action.kind === 'promote_suggestion') {
+      const when = action.mode === 'schedule'
+        ? ` for ${action.scheduled_for ?? 'a date'}${action.task_time ? ` at ${action.task_time}` : ''}`
+        : action.mode === 'flight_plan' ? ' to the Flight Plan' : action.mode === 'someday' ? ' to someday' : ' as a task';
+      return `Promote “${action.suggestion_title}” from the inbox${when}`;
+    }
+    if (action.kind === 'merge_suggestion') return `Merge “${action.suggestion_title}” from the inbox into “${taskName(action, current)}”`;
+    if (action.kind === 'dismiss_suggestion') return `Dismiss “${action.suggestion_title}” from the inbox`;
     const changes = Object.entries(action).filter(([key]) => !['kind', 'task_id'].includes(key)).map(([key, value]) => `${key.replaceAll('_', ' ')}: ${value ?? 'clear'}`);
     return `Update “${taskName(action, current)}” — ${changes.join(', ')}`;
   };
@@ -180,6 +188,22 @@ export function TaskAgent(props: { open: boolean; onClose: () => void; screenCon
           await api.tasks.update(task_id, changes);
           const placement = action.scheduled_for ? await place(task_id) : null;
           saved.push({ text: `${actionText(action, current)}${placement && !placement.placed ? ` (time saved; no calendar slot: ${placement.reason ?? 'unavailable'})` : ''}`, taskId: task_id });
+        } else if (action.kind === 'promote_suggestion') {
+          const { possible_task_id, mode, title, scheduled_for, task_time, estimated_minutes } = action;
+          const promoted = await api.possibles.promote(possible_task_id, {
+            mode,
+            ...(title ? { title } : {}),
+            ...(scheduled_for ? { scheduled_for } : {}),
+            ...(task_time ? { task_time } : {}),
+            ...(estimated_minutes ? { estimated_minutes } : {}),
+          });
+          saved.push({ text: actionText(action, current), taskId: promoted.task.id });
+        } else if (action.kind === 'merge_suggestion') {
+          const merged = await api.possibles.merge(action.possible_task_id, action.task_id);
+          saved.push({ text: actionText(action, current), taskId: merged.task.id });
+        } else if (action.kind === 'dismiss_suggestion') {
+          await api.possibles.dismiss(action.possible_task_id);
+          saved.push({ text: actionText(action, current) });
         } else if (action.source_objective_id) {
           await api.objectives.moveTask(action.source_objective_id, action.task_id, action.target_objective_id);
           saved.push({ text: actionText(action, current), taskId: action.task_id });
@@ -208,6 +232,7 @@ export function TaskAgent(props: { open: boolean; onClose: () => void; screenCon
       refetchTasks();
       refetchObjectives();
       refetchBlocks();
+      refetchSuggestions();
       setBusy(false);
     }
   };

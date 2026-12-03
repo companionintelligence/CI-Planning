@@ -112,3 +112,50 @@ describe('task agent proposals', () => {
     expect(model).not.toHaveBeenCalled();
   });
 });
+
+describe('task agent inbox', () => {
+  const seedSuggestion = (id: string, title: string, sourceKind: string) =>
+    sqlite
+      .prepare(`INSERT INTO possible_tasks (id, raw_title, source_kind, source_ref, confidence, status, proposed_owner_id) VALUES (?, ?, ?, ?, 0.9, 'pending', ?)`)
+      .run(id, title, sourceKind, id, SYSTEM_OWNER);
+  const ask = (text: string) =>
+    api<{ reply: string; actions: unknown[]; suggestions?: Array<{ id: string; waiting: boolean }> }>(server.url, '/api/task-agent/plan', { method: 'POST', json: { text } });
+
+  it('reads the waiting inbox suggestions from the data, without asking the model', async () => {
+    seedSuggestion('sug-mail', 'Reply to the vendor', 'gmail');
+    seedSuggestion('sug-memory', 'Attend the planning review', 'memory');
+    const response = await ask("What's in my inbox?");
+    expect(model).not.toHaveBeenCalled();
+    expect(response.body.reply).toMatch(/2 suggestions are waiting/);
+    expect(response.body.reply).toMatch(/Reply to the vendor/);
+    expect(response.body.suggestions?.map((row) => row.id).sort()).toEqual(['sug-mail', 'sug-memory']);
+  });
+
+  it('proposes promoting a named suggestion, and never promotes it itself', async () => {
+    seedSuggestion('sug-memory', 'Attend the planning review', 'memory');
+    model.mockResolvedValue({ reply: 'I can promote it.', actions: [{ kind: 'promote_suggestion', possible_task_id: 'sug-memory', mode: 'schedule', scheduled_for: '2026-12-03', task_time: '09:30' }] });
+    const response = await ask('Promote the planning review for Thursday at 9:30');
+    expect(response.body.actions).toEqual([{ kind: 'promote_suggestion', possible_task_id: 'sug-memory', suggestion_title: 'Attend the planning review', mode: 'schedule', scheduled_for: '2026-12-03', task_time: '09:30' }]);
+    expect(sqlite.prepare("SELECT status FROM possible_tasks WHERE id = 'sug-memory'").get()).toMatchObject({ status: 'pending' });
+  });
+
+  it('rejects a schedule promotion without a valid date, and invented suggestion IDs', async () => {
+    seedSuggestion('sug-memory', 'Attend the planning review', 'memory');
+    model.mockResolvedValueOnce({ reply: 'ok', actions: [{ kind: 'promote_suggestion', possible_task_id: 'sug-memory', mode: 'schedule' }] });
+    expect((await ask('Promote the planning review')).body.actions).toEqual([]);
+    model.mockResolvedValueOnce({ reply: 'ok', actions: [{ kind: 'dismiss_suggestion', possible_task_id: 'invented' }] });
+    expect((await ask('Dismiss the vendor one')).body.actions).toEqual([]);
+  });
+
+  it('proposes a merge and a dismissal, and changes neither', async () => {
+    seedSuggestion('sug-mail', 'Reply to the vendor', 'gmail');
+    sqlite.prepare("INSERT INTO tasks (id, title, owner_id, status) VALUES ('agent-task', 'Vendor follow-up', ?, 'open')").run(SYSTEM_OWNER);
+    model.mockResolvedValue({ reply: 'I can fold it in.', actions: [{ kind: 'merge_suggestion', possible_task_id: 'sug-mail', task_id: 'agent-task' }, { kind: 'dismiss_suggestion', possible_task_id: 'sug-mail' }] });
+    const response = await ask('Merge the vendor reply into my vendor follow-up, then dismiss it');
+    expect(response.body.actions).toEqual([
+      { kind: 'merge_suggestion', possible_task_id: 'sug-mail', suggestion_title: 'Reply to the vendor', task_id: 'agent-task' },
+      { kind: 'dismiss_suggestion', possible_task_id: 'sug-mail', suggestion_title: 'Reply to the vendor' },
+    ]);
+    expect(sqlite.prepare("SELECT status FROM possible_tasks WHERE id = 'sug-mail'").get()).toMatchObject({ status: 'pending' });
+  });
+});

@@ -31,7 +31,10 @@ export type TaskAgentAction =
   | { kind: 'update_task'; task_id: string; title?: string; priority?: number; scheduled_for?: string | null; task_time?: string | null; status?: 'open' | 'done' }
   | { kind: 'add_note'; task_id: string; body: string }
   | { kind: 'draft_task'; task_id: string; title?: string; priority?: number; scheduled_for?: string; task_time?: string; notes?: string }
-  | { kind: 'move_task'; task_id: string; source_objective_id?: string; target_objective_id: string };
+  | { kind: 'move_task'; task_id: string; source_objective_id?: string; target_objective_id: string }
+  | { kind: 'promote_suggestion'; possible_task_id: string; suggestion_title: string; mode: 'task' | 'flight_plan' | 'schedule' | 'someday'; title?: string; scheduled_for?: string; task_time?: string; estimated_minutes?: number }
+  | { kind: 'merge_suggestion'; possible_task_id: string; suggestion_title: string; task_id: string }
+  | { kind: 'dismiss_suggestion'; possible_task_id: string; suggestion_title: string };
 export interface TaskAgentPlan {
   reply: string;
   actions: TaskAgentAction[];
