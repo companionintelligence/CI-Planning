@@ -3,7 +3,7 @@ import {
   ACCENT_TOKENS,
   accentColor,
   accentIndex,
-  leafObjectiveByTask,
+  objectiveByTask,
   objectiveOfBlock,
   type AccentSource,
 } from './objective-accent.js';
@@ -68,7 +68,7 @@ describe('objectiveOfBlock', () => {
     // ignore it (the server 422s non-leaf links; AF-2 keeps non-leaf tasks []).
     const p = parent('obj-parent', [leaf('obj-child', ['t1'])]);
     (p as { tasks: { id: string }[] }).tasks = [{ id: 't1' }];
-    const byTask = leafObjectiveByTask([p]);
+    const byTask = objectiveByTask([p]);
     expect(byTask.get('t1')!.id).toBe('obj-child');
   });
 });

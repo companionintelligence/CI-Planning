@@ -171,11 +171,6 @@ async function stagedFromTaskIds(owner: string, ids: readonly string[]): Promise
   return await Promise.all(found.map(async (r) => ({ ...r, priority: r.priority ?? 3, tags: await tagsOf(r.task_id), categories: await categoriesOf(owner, r.task_id) })));
 }
 
-/** How many tasks are staged in the flight-plan (selected or not). */
-async function flightPlanCount(owner: string): Promise<number> {
-  return (await store().prepare(`SELECT COUNT(*) AS n FROM flight_plan WHERE owner_id = ?`).get(owner) as { n: number }).n;
-}
-
 /** Record the most recent placement run for the owner, so Undo can target it (D2). */
 async function recordRun(owner: string, runId: string, blocksCreated: number): Promise<void> {
   if (blocksCreated > 0) await store().prepare(`UPDATE owners SET last_auto_run_id = ? WHERE id = ?`).run(runId, owner);
@@ -1468,21 +1463,6 @@ async function clearPriorAutoInWindow(owner: string, windowStartMs: number, wind
           AND start_at < ? AND end_at > ?`
     )
     .run(owner, ...taskIds, new Date(windowEndMs).toISOString(), new Date(windowStartMs).toISOString());
-}
-
-/**
- * Legacy combined entry point — retained for any callers that haven't migrated
- * to the explicit fill/place split. The UI now calls fillFlightPlanCandidates
- * and placeFlightPlan directly through separate endpoints.
- */
-export async function runAuto(opts: { date?: string; blockId?: string } = {}): Promise<AutoResult> {
-  const owner = currentOwnerId();
-  if (await flightPlanCount(owner) === 0) {
-    const added = await fillFlightPlanCandidates(owner);
-    broadcast(owner, 'flight_plan:filled', { added });
-    return { step: 'fill', candidatesAdded: added };
-  }
-  return await placeFlightPlan(owner, opts);
 }
 
 export type TrustMode = 'cautious' | 'balanced' | 'hands_off';

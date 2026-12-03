@@ -44,11 +44,6 @@ export async function initPlanningDataSource(url: string): Promise<DataSource> {
   return ds;
 }
 
-export function planningDataSource(): DataSource {
-  if (!ds?.isInitialized) throw new Error('DataSource not initialised — call initPlanningDataSource()');
-  return ds;
-}
-
 export async function closePlanningDataSource(): Promise<void> {
   if (ds?.isInitialized) await ds.destroy();
   ds = undefined;

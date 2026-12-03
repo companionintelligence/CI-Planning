@@ -16,14 +16,6 @@ import { localISODate } from './dates.js';
 
 export type { ElementKind };
 
-/** The four addable kinds — drives the Stage-0 chooser. */
-export const ELEMENT_KINDS: { kind: ElementKind; label: string; blurb: string }[] = [
-  { kind: 'task',      label: 'Task',       blurb: 'A single to-do' },
-  { kind: 'habit',     label: 'Habit',      blurb: 'A repeating action' },
-  { kind: 'routine',   label: 'Routine',    blurb: 'A bundle of tasks' },
-  { kind: 'timeblock', label: 'Time Block', blurb: 'A span on the calendar' },
-];
-
 // ── Shared tag helpers (single source for the wizard + drawer) ──────────────────
 export const patternTagList = (): Tag[] => (tags() ?? []).filter((t) => t.kind === 'direction');
 

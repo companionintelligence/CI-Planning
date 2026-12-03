@@ -16,7 +16,7 @@ import {
   minAt as axisMinAt,
   visibleExtent,
 } from '../lib/day-axis.js';
-import { setElementModal, calendarAxisState, toggleCalendarTop, toggleCalendarBottom, connectionPrefs, categoryPrefs, textureColorSource, tags, patternPrefs, conflictedBlockIds, taskOf } from '../stores/index.js';
+import { calendarAxisState, toggleCalendarTop, toggleCalendarBottom, connectionPrefs, categoryPrefs, textureColorSource, tags, patternPrefs, conflictedBlockIds, taskOf } from '../stores/index.js';
 import { setActiveBlock, setActiveEntity } from '../stores/selection.js';
 
 function colorForBlock(block: Block): string {

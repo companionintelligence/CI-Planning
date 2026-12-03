@@ -449,8 +449,3 @@ export function createOwner(id: string = SECOND_OWNER_ID, name = 'Owner B', tz =
   return id;
 }
 
-/** Create a 2nd owner (thin alias; T1/T2 extend with owned domain rows). */
-export function seedSecondOwnerData(id: string = SECOND_OWNER_ID): string {
-  return createOwner(id);
-}
-

@@ -1,4 +1,4 @@
-import { createSignal, createMemo, For, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import { X, Check } from 'lucide-solid';
 import { FocusSurface } from './FocusSurface.js';
 import { focusState } from '../lib/focus.js';

@@ -17,7 +17,7 @@ import { resolveSessionMinutes, resolveFocusTint } from '../lib/focus-appearance
 import { directionColorForTask } from '../lib/pattern-meta.js';
 import { focusAppearance } from '../stores/index.js';
 import { minutesIntoDay } from '../lib/grid.js';
-import { buildFocusItems, countPastRows, memberPast, itemPast, sectionPast, type BuiltSection } from '../lib/focus-sections.js';
+import { buildFocusItems, countPastRows, itemPast, sectionPast, type BuiltSection } from '../lib/focus-sections.js';
 import { LockToggle } from '../components/LockToggle.js';
 import { SectionAddTask } from '../components/SectionAddTask.js';
 import { DayReflowBanner } from '../components/DayReflowBanner.js';
@@ -182,7 +182,6 @@ export function Focus() {
   const past = () => isToday() ? items().filter((it) => itemPast(it, now())) : [];
   const pastTally = () => isToday() ? countPastRows(items(), now()) : { rows: 0, done: 0 };
 
-  const isPast = (e: Entry) => isToday() && memberPast(e, now());
   const isNow = (e: Entry) => !e.done && e.startMs != null && e.endMs != null && e.startMs <= now() && e.endMs > now();
 
   // Collapse state resets on date changes. Sections

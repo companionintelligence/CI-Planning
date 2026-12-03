@@ -1,6 +1,6 @@
 import { createResource, createMemo, createSignal, createEffect, onCleanup, onMount, Show, For } from 'solid-js';
 import { AlertCircle, CalendarClock, X, Repeat, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, NotebookPen, Zap, ListFilter } from 'lucide-solid';
-import { blocks, tasks, taskOf, tags, isRoutineTask, setElementModal, refetchPatterns, refetchFlightPlan, refetchTasks, refetchBlocks, showToast, selectedDay, setSelectedDay, prefs } from '../stores/index.js';
+import { blocks, tasks, tags, isRoutineTask, setElementModal, refetchPatterns, refetchFlightPlan, refetchTasks, refetchBlocks, showToast, selectedDay, setSelectedDay, prefs } from '../stores/index.js';
 import { dueFilterActive, passesDueFilter } from '../lib/due-filter.js';
 import { dueFilter, toggleDirection, setHideHabits, setHideRoutines } from '../stores/due-filter.js';
 import { FocusRitual } from '../components/FocusRitual.js';
@@ -26,7 +26,7 @@ import { DatePicker, FormActions, ModalSheet } from '../ui/index.js';
  * the details drawer's Flight Plan tab.
  */
 export function Today() {
-  const [summary, { refetch: refetchSummary }] = createResource(selectedDay, (date) => api.summary.get(date));
+  const [summary] = createResource(selectedDay, (date) => api.summary.get(date));
 
   // Phase O · O1 — the one free-text note per day. Outline affordance when empty,
   // accent-filled when a note exists; opens an inline editor (no modal).

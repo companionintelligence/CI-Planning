@@ -82,7 +82,7 @@ describe('PlanWeekAssistant — the shell', () => {
   });
 
   it('renders nothing while closed, and the fixed top-3 menu when opened', async () => {
-    const { container } = render(() => <PlanWeekAssistant />);
+    render(() => <PlanWeekAssistant />);
     expect(document.body.querySelector('.modal-backdrop')).toBeNull();
 
     setPlanWeekModal({ open: true });
@@ -204,7 +204,7 @@ describe('PlanWeekAssistant — the shell', () => {
   });
 
   it('a backdrop click abandons and closes', async () => {
-    const { container } = render(() => <PlanWeekAssistant />);
+    render(() => <PlanWeekAssistant />);
     setPlanWeekModal({ open: true });
     await screen.findByText('Fill next week');
     fireEvent.click(screen.getByText('Fill next week'));

@@ -55,11 +55,6 @@ const insertAssoc_SQL =
   `INSERT OR IGNORE INTO entity_tags (entity_kind, entity_id, tag_id, level) VALUES (?, ?, ?, ?)`;
 const deleteEntity_SQL =
   `DELETE FROM entity_tags WHERE entity_kind = ? AND entity_id = ?`;
-const selectNames_SQL =
-  `SELECT tags.name FROM tags
-     JOIN entity_tags ON tags.id = entity_tags.tag_id
-    WHERE entity_tags.entity_kind = ? AND entity_tags.entity_id = ?
-    ORDER BY entity_tags.level, tags.name`;
 
 /**
  * Resolve a tag id by (normalized) name within an owner's namespace, creating the
@@ -113,11 +108,6 @@ export async function removeEntityTags(kind: EntityKind, entityId: string): Prom
   // reason — adding a fourth delete site that remembers tags but forgets people is
   // exactly the bug this centralisation exists to make impossible.
   await store().prepare(delEntityPeopleCleanup_SQL).run(kind, entityId);
-}
-
-/** An entity's associated tag names (level-then-name ordered). */
-export async function entityTagNames(kind: EntityKind, entityId: string): Promise<string[]> {
-  return (await store().prepare(selectNames_SQL).all(kind, entityId) as { name: string }[]).map((r) => r.name);
 }
 
 // ── Task tag read-path (CON-3 finish, Wave 1) ────────────────────────────────

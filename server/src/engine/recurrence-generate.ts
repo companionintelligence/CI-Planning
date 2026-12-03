@@ -28,7 +28,6 @@
 import { store } from '../db/store.js';
 import { broadcast } from '../routes/sse.js';
 import { logger } from '../lib/logger.js';
-import { localISODate } from '../lib/dates.js';
 import { serverTimezone, utcDayBounds, todayInTZ } from '../lib/tz.js';
 import { currentOwnerId } from '../lib/context.js';
 import { occurrencesBetween, instanceStartUTC, type Template } from './recurrence.js';

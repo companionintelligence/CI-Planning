@@ -95,9 +95,6 @@ export function setDetailsOpen(next: boolean): void {
   setDetailsOpenSignal(next);
   if (!isPhone()) write(KEY.open, String(next));
 }
-export function toggleDetails(): void {
-  setDetailsOpen(!detailsOpen());
-}
 
 const [detailsWidth, setDetailsWidthSignal] = createSignal(readWidth());
 export { detailsWidth };
