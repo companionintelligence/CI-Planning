@@ -1596,6 +1596,19 @@ html[data-colorway="void"]:not(.dark) {
     font-size: calc(16px * var(--app-text-scale, 1));
   }
 
+  /* iOS draws a date or time input as its own native control, with a minimum width that
+     `width: 100%` does not override, so two of them side by side overflow a phone. The
+     onboarding wizard's wake and bed times did, and still do at 14px: the second input runs
+     off the card and over the first. Without the native appearance they obey the column.
+     The picker still opens on tap and the value is unchanged. */
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"] {
+    -webkit-appearance: none;
+    appearance: none;
+  }
 }
 
 /* Day-type conflicts use a dashed red outline. Priority 1 gets longer dashes through
