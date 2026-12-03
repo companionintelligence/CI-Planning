@@ -91,9 +91,6 @@ export function objectiveByTask(objectives: AccentSource[]): Map<string, AccentS
   return byTask;
 }
 
-/** @deprecated Use objectiveByTask; retained for existing imports. */
-export const leafObjectiveByTask = objectiveByTask;
-
 /**
  * blockId → the accent of the most specific objective its task serves. Blocks with no
  * `task_id` (breaks, buffers, containers) and tasks with no objective simply

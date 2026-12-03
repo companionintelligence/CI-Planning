@@ -36,9 +36,6 @@ import { Card, DatePicker, ModalSheet } from '../ui/index.js';
 const BROWSER_TZ = (() => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
 })();
-const ALL_TIMEZONES: string[] = (() => {
-  try { return (Intl as any).supportedValuesOf?.('timeZone') ?? [BROWSER_TZ]; } catch { return [BROWSER_TZ]; }
-})();
 
 interface SettingsForm {
   auto_fill_workday: boolean;
@@ -124,10 +121,10 @@ export function Settings() {
   // is read-only here; `backup_email` is the editable fallback.
   const [authCfg] = createResource(() => api.auth.config());
   const [me, { refetch: refetchMe }] = createResource(() => api.auth.me().catch(() => null));
-  const localAuth = () => authCfg()?.mode === 'sso' && authCfg()?.disableOidc === true;
+  const localAuth = () => authCfg()?.local === true && authCfg()?.portal === false;
   // AA0b — the CI-Portal "sign in" button only makes sense in SSO mode (mode='sso'
   // with OIDC enabled); local-login / standalone deployments use the URL+key form.
-  const ssoAvailable = () => authCfg()?.mode === 'sso' && authCfg()?.disableOidc === false;
+  const ssoAvailable = () => authCfg()?.portal === true;
   // Connecting Companion Memory through the Portal is a redirect out and back, which the app
   // shell cannot complete (see supportsRedirectFlows); there the URL + key form is the way.
   const memoryPortalConnect = () => ssoAvailable();
@@ -2069,9 +2066,7 @@ export function Settings() {
             <Show when={integrations()} fallback={<div class="text-xs text-slate-500 animate-pulse2">Checking…</div>}>
               {(i) => (
                 <div class="flex flex-col gap-3">
-                  {/* Google connection — hidden from the live app for now (flags.ts
-                      GOOGLE_CONNECT_ENABLED); Companion Memory is the only connectable
-                      source at launch. Server-side Google config/routes are untouched. */}
+                  {/* Google connection: shown while GOOGLE_CONNECT_ENABLED (flags.ts) is on. */}
                   <Show when={GOOGLE_CONNECT_ENABLED}>
                   <div class="flex items-center gap-3">
                     <Globe size={16} class="text-blue-400" />

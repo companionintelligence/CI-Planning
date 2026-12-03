@@ -62,8 +62,6 @@ export function SchedulePatternEditor(props: SchedulePatternEditorProps) {
     setWindows((w) => ({ ...w, [dirId]: next }));
     void save(dirId, next);
   };
-  const removeRange = (dirId: string, idx: number) =>
-    setWindows((w) => ({ ...w, [dirId]: getRanges(dirId).filter((_, i) => i !== idx) }));
   const updateRange = (dirId: string, idx: number, field: keyof Range, val: string) =>
     setWindows((w) => ({ ...w, [dirId]: getRanges(dirId).map((r, i) => (i === idx ? { ...r, [field]: val } : r)) }));
 

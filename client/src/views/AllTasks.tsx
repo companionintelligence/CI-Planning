@@ -2,7 +2,7 @@ import { createSignal, createResource, createMemo, createEffect, onCleanup, Show
 import { Card, EmptyState, PageHeader, Toolbar } from '../ui/index.js';
 import { useSearchParams } from '@solidjs/router';
 import { SlidersHorizontal, Search, Archive, ChevronDown, ChevronRight, X, CalendarRange, Pencil, Pentagon, Clock3, Target } from 'lucide-solid';
-import { tasks, tags, concepts, prefs, taskFilter, setTaskFilter, refetchTasks, showToast, isRoutineTask, scheduledByTaskId, patternForTask, setPlanWeekModal, setElementModal } from '../stores/index.js';
+import { tasks, tags, concepts, prefs, taskFilter, setTaskFilter, isRoutineTask, scheduledByTaskId, patternForTask, setPlanWeekModal, setElementModal } from '../stores/index.js';
 import { api, type Block, type Task } from '../lib/api.js';
 import { colorVar } from '../lib/pattern-meta.js';
 import { localISODate } from '../lib/dates.js';

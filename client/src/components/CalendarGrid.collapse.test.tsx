@@ -97,7 +97,7 @@ describe('CalendarGrid — night-hour collapse (day view)', () => {
     const day = '2026-07-01';
     // 02:00–03:00 lives entirely inside the collapsed top region.
     const blocks = () => ({ [day]: [timedBlock('a', day, '02:00', '03:00')] });
-    const { queryByTitle, getByTitle } = render(() => (
+    const { getByTitle } = render(() => (
       <CalendarGrid view="day" days={[day]} blocksByDay={blocks} />
     ));
     // Chip carries a title with an en-dash range; it should be absent while collapsed.

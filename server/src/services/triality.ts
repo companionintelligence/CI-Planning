@@ -635,29 +635,6 @@ async function completionHistory(ownerId: string, now: Date, tz: string): Promis
 }
 
 /**
- * The MODE of a set of observations, or null when there is no honest one.
- *
- * Two ways to have none, and both matter: fewer than MODAL_MIN_SAMPLE observations
- * (too little to call anything usual), or a top bucket that does not STRICTLY beat the
- * runner-up. The strictness is what keeps this deterministic without a tie-break rule:
- * three completions on three different weekdays describe no weekly rhythm, and picking
- * the numerically smallest one would invent a pattern out of insertion order.
- */
-function strictMode<T extends string | number>(values: readonly T[]): T | null {
-  if (values.length < MODAL_MIN_SAMPLE) return null;
-  const counts = new Map<T, number>();
-  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
-  let top: T | null = null;
-  let topN = 0;
-  let secondN = 0;
-  for (const [v, n] of counts) {
-    if (n > topN) { secondN = topN; top = v; topN = n; }
-    else if (n > secondN) secondN = n;
-  }
-  return topN > secondN ? top : null;
-}
-
-/**
  * TODO(triality v2.4): a STATED band should beat the histogram (§3.2) — if the owner
  * said "evening", that outranks whatever their completions happen to show. It is not
  * wired here because there is nowhere to read it from: `ParsedQuick.timeOfDay`
