@@ -10,6 +10,7 @@ import { api, type PatternRange, type Tag } from '../../lib/api.js';
 import { PATTERN_COLORS, colorVar } from '../../lib/pattern-meta.js';
 import { refetchPatternBlocks, refetchPatternPrefs, refetchTags, showToast } from '../../stores/index.js';
 import { TimePicker } from '../../ui/index.js';
+import { clampWindowsToDay } from '../../lib/day-window.js';
 
 const ICONS: [string, Component<{ size?: number; strokeWidth?: number } >][] = [
   ['House', House], ['Briefcase', Briefcase], ['Users', Users], ['Heart', Heart], ['Star', Star], ['Sun', Sun],
@@ -63,11 +64,20 @@ export function PatternTagsSetup(props: { onBack: () => void; onNext: () => void
   </div>;
 }
 
-export function DayTypeSetup(props: { dayType: string; onBack: () => void; onNext: () => void; onSkip?: () => void; skipLabel?: string; onAddType?: () => void; busy: boolean }) {
+export function DayTypeSetup(props: { dayType: string; onBack: () => void; onNext: () => void; onSkip?: () => void; skipLabel?: string; onAddType?: () => void; busy: boolean; wake?: string; bed?: string }) {
   const [dirs] = createResource(() => api.tags.list().then((r) => r.tags.filter((t) => t.kind === 'direction')));
   const [base] = createResource(() => api.patternBlocks.forDay(props.dayType).then((r) => r.windows));
   const [rows, setRows] = createSignal<Record<string, { start_time: string; end_time: string }[]>>({});
-  createEffect(() => { const w = base(); if (w) setRows(Object.fromEntries(Object.entries(w).map(([k, ranges]) => [k, ranges.map((r) => ({ start_time: r.start_time, end_time: r.end_time }))]))); });
+  // The first Workday defaults stay inside the wake-up and bedtime the owner just set.
+  createEffect(() => {
+    const w = base();
+    if (!w) return;
+    const within = props.dayType === 'workday' && props.wake && props.bed ? { wake: props.wake, bed: props.bed } : null;
+    setRows(Object.fromEntries(Object.entries(w).map(([k, ranges]) => {
+      const plain = ranges.map((r) => ({ start_time: r.start_time, end_time: r.end_time }));
+      return [k, within ? clampWindowsToDay(plain, within.wake, within.bed) : plain];
+    })));
+  });
   const get = (id: string) => rows()[id] ?? [];
   function update(id: string, idx: number, key: 'start_time' | 'end_time', value: string) { setRows((old) => ({ ...old, [id]: get(id).map((r, i) => i === idx ? { ...r, [key]: value } : r) })); }
   function add(id: string) { setRows((old) => ({ ...old, [id]: [...get(id), { start_time: '09:00', end_time: '17:00' }] })); }
