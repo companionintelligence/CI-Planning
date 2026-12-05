@@ -3,24 +3,46 @@ name: Desktop Build
 # Builds the Companion Planning desktop app (desktop/, Tauri 2) for macOS, Windows and Linux.
 # Each job first builds the web client (client/dist, the bundle the app ships; see the
 # beforeBuildCommand in desktop/src-tauri/tauri.conf.json), then compiles the app and bundles it,
-# and uploads the bundles as workflow artifacts that expire after 7 days. On Linux, a last job
-# (smoke-linux) then starts the AppImage on a clean runner to check that its window opens.
+# and uploads the unsigned bundles as workflow artifacts that expire after 7 days. On macOS the .app
+# is zipped first, because an artifact drops file permissions. On Linux, a last job (smoke-linux)
+# then starts the AppImage on a clean runner to check that its window opens.
 #
-# Manual only, like every other workflow in this repo (org CI policy: workflow_dispatch only;
-# hosted runner minutes are the expensive ones). Run it by hand when a change to desktop/ or
-# client/ needs a clean build on all three platforms:
+# Manual only (org CI policy: workflow_dispatch only; hosted runner minutes are the expensive
+# ones). Run it by hand when a change to desktop/ or client/ needs a clean build:
 #
 #   gh workflow run desktop-build.yml --repo companionintelligence/CI-Planning --ref <branch>
 #
-# It publishes nothing and pushes nothing. The bundles are not signed or notarised: a macOS build
-# needs an Apple Developer ID and notarisation, and a Windows build needs a code-signing
-# certificate, before anyone outside the team can open them without warnings. See desktop/README.md.
+# It publishes nothing and pushes nothing. desktop-release.yml calls it and signs the bundles when
+# asked. See desktop/README.md.
 
 on:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Which desktop bundles to build
+        type: choice
+        options: [all, macos, windows, linux]
+        default: all
+      linux_runner:
+        description: Runner for the Linux bundles (its glibc is the oldest they run on)
+        type: choice
+        options: [ubuntu-24.04, ubuntu-22.04]
+        default: ubuntu-24.04
+  workflow_call:
+    inputs:
+      platforms:
+        type: string
+        default: all
+      linux_runner:
+        type: string
+        default: ubuntu-24.04
+    outputs:
+      suffix:
+        description: Suffix of this run's artifact names
+        value: ${{ jobs.plan.outputs.suffix }}
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -28,20 +50,37 @@ permissions:
   packages: read # @companionintelligence/* come from GitHub Packages (see .npmrc)
 
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      linux: ${{ steps.plan.outputs.linux }}
+      linux_runner: ${{ steps.plan.outputs.linux_runner }}
+      suffix: ${{ steps.plan.outputs.suffix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Choose the bundles to build
+        id: plan
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          LINUX_RUNNER: ${{ inputs.linux_runner }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: bash scripts/ci/desktop-plan.sh
+
   bundle:
     name: ${{ matrix.label }}
+    needs: plan
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            label: macOS (.app and .dmg)
-          - os: windows-latest
-            label: Windows (installer)
-          - os: ubuntu-latest
-            label: Linux (AppImage and .deb)
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
 
     steps:
       - name: Checkout
@@ -81,7 +120,20 @@ jobs:
 
       # tauri build runs the client's build:mobile first (beforeBuildCommand), then compiles the app.
       - name: Build the desktop app
+        id: build
         run: pnpm --filter desktop build
+
+      # An artifact keeps no executable bits, so a bare .app would not start after a download.
+      - name: Zip the .app
+        if: runner.os == 'macOS'
+        shell: bash
+        working-directory: desktop/src-tauri/target/release/bundle/macos
+        run: |
+          set -euo pipefail
+          set -- ./*.app
+          [ "$#" -eq 1 ] && [ -d "$1" ] || { echo "::error::Expected one .app in bundle/macos"; exit 1; }
+          ditto -c -k --sequesterRsrc --keepParent "$1" "${1%.app}.app.zip"
+          rm -rf "$1"
 
       # Linux only. A SHA-256 manifest of the AppImage, .deb and .rpm, written into the bundle
       # folder so that it is uploaded with them. The paths are relative to that folder, so a
@@ -96,21 +148,38 @@ jobs:
           printf '%s\n' "$list" | tr '\n' '\0' | xargs -0 sha256sum > SHA256SUMS
           sha256sum -c SHA256SUMS
 
-      - name: Upload the bundles
+      - name: Upload the unsigned bundles
+        id: upload
         uses: actions/upload-artifact@v7
         with:
-          name: companion-planning-desktop-${{ runner.os }}
+          name: companion-planning-desktop-${{ matrix.platform }}-unsigned-${{ needs.plan.outputs.suffix }}
           path: desktop/src-tauri/target/release/bundle/
           retention-days: 7
           if-no-files-found: error
+          # A re-run of one job replaces its own upload.
+          overwrite: true
+
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          BUILD: ${{ steps.build.outcome }}
+          UPLOAD: ${{ steps.upload.outcome }}
+        run: |
+          {
+            echo "### $PLATFORM, unsigned"
+            echo "Build: ${BUILD:-not run}. Upload of the unsigned bundles: ${UPLOAD:-not run}."
+          } >>"$GITHUB_STEP_SUMMARY"
 
   # Runs after every bundle leg succeeds. It downloads the Linux artifact onto a clean runner,
   # checks the SHA256SUMS, and starts the AppImage on a virtual display. It installs only Xvfb and
   # xdotool, not the WebKitGTK development packages the bundle job uses.
   smoke-linux:
     name: Smoke-test the Linux AppImage
-    needs: bundle
-    runs-on: ubuntu-latest
+    needs: [plan, bundle]
+    if: needs.plan.outputs.linux == 'true'
+    runs-on: ${{ needs.plan.outputs.linux_runner }}
     timeout-minutes: 20
 
     steps:
@@ -120,7 +189,7 @@ jobs:
       - name: Download the Linux bundles
         uses: actions/download-artifact@v7
         with:
-          name: companion-planning-desktop-Linux
+          name: companion-planning-desktop-Linux-unsigned-${{ needs.plan.outputs.suffix }}
           path: bundles
 
       - name: Verify the checksums
