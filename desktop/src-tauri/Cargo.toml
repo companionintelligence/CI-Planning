@@ -17,5 +17,8 @@ tauri-plugin-http = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# `tauri::generate_context!()` writes `::serde_json` into this crate when tauri.conf.json has a
+# `plugins` section (the deep-link one), so the crate has to depend on it itself.
+serde_json = "1"
 # The offline cache of the server's reads (cache.rs). Bundled, so no system SQLite is needed.
 rusqlite = { version = "0.41", features = ["bundled"] }

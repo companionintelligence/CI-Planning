@@ -197,10 +197,14 @@ jobs:
         working-directory: bundles
         run: sha256sum -c SHA256SUMS
 
-      - name: Install Xvfb and xdotool
+      # An AppImage leaves the graphics libraries (libEGL, libGL, libgbm) to the host, because they
+      # have to match its drivers. A stock runner has none of them, so without these the app stops
+      # at start with "libEGL.so.1: cannot open shared object file". Mesa's software drivers draw
+      # into the virtual display.
+      - name: Install Xvfb, xdotool and the graphics libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth xdotool
+          sudo apt-get install -y xvfb xauth xdotool libegl1 libgl1 libgbm1 libegl-mesa0 libgl1-mesa-dri
 
       # The window must appear within 120 seconds, and the app must still be running and showing
       # it 15 seconds later. The script's header describes both checks.
