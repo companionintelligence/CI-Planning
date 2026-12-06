@@ -32,11 +32,6 @@ interface TimelineBlock {
   showTitle: boolean;
 }
 
-interface WindowEdge {
-  minute: number;
-  items: Array<{ direction: string; edge: 'start' | 'end' | 'both' }>;
-}
-
 type PopupState =
   | { kind: 'block'; id: string; pinned: boolean }
   | { kind: 'open'; start: number; end: number; directions: string[] };
@@ -209,30 +204,6 @@ export function OpenTimeSummary(props: { date: string; filterOpen?: boolean; onT
     return end > start ? { start, end } : null;
   });
 
-  const windowEdges = createMemo<WindowEdge[]>(() => {
-    const byMinute = new Map<number, Map<string, { start: boolean; end: boolean }>>();
-    const addEdge = (minute: number, direction: string, edge: 'start' | 'end') => {
-      if (!visibleDirections().includes(direction)) return;
-      let byDirection = byMinute.get(minute);
-      if (!byDirection) { byDirection = new Map(); byMinute.set(minute, byDirection); }
-      const state = byDirection.get(direction) ?? { start: false, end: false };
-      state[edge] = true;
-      byDirection.set(direction, state);
-    };
-    for (const [direction, ranges] of Object.entries(byDirection())) {
-      for (const range of ranges) {
-        addEdge(range.start, direction, 'start');
-        addEdge(range.end, direction, 'end');
-      }
-    }
-    return [...byMinute.entries()].sort(([a], [b]) => a - b).map(([minute, byDirectionAtMinute]) => ({
-      minute,
-      items: [...byDirectionAtMinute.entries()]
-        .sort(([a], [b]) => directionRank(a) - directionRank(b) || a.localeCompare(b))
-        .map(([direction, edge]) => ({ direction, edge: edge.start && edge.end ? 'both' as const : edge.start ? 'start' as const : 'end' as const })),
-    }));
-  });
-
   const [dimmedDirections, setDimmedDirections] = createSignal<Set<string>>(new Set());
   const [filtersOpen, setFiltersOpen] = createSignal(false);
   const filterIsOpen = () => props.filterOpen ?? filtersOpen();
@@ -248,7 +219,6 @@ export function OpenTimeSummary(props: { date: string; filterOpen?: boolean; onT
   const isDimmed = (directions: string[]) => directions.length > 0 && directions.every((name) => dimmedDirections().has(name));
 
   const [popup, setPopup] = createSignal<PopupState | null>(null);
-  const [now, setNow] = createSignal(new Date());
   let rootEl: HTMLDivElement | undefined;
   let trackEl: HTMLDivElement | undefined;
   let filterRowEl: HTMLDivElement | undefined;
@@ -276,8 +246,6 @@ export function OpenTimeSummary(props: { date: string; filterOpen?: boolean; onT
     setFilterMenuPosition({ top, left });
   }
   onMount(() => {
-    const updateNow = () => setNow(new Date());
-    const interval = window.setInterval(updateNow, 60_000);
     const onOutsidePointer = (event: PointerEvent) => {
       if (rootEl && !rootEl.contains(event.target as Node) && !filterMenuEl?.contains(event.target as Node)) {
         setPopup(null);
@@ -293,16 +261,11 @@ export function OpenTimeSummary(props: { date: string; filterOpen?: boolean; onT
     document.addEventListener('pointerdown', onOutsidePointer);
     document.addEventListener('keydown', onKeyDown);
     onCleanup(() => {
-      window.clearInterval(interval);
       if (closeTimer) clearTimeout(closeTimer);
       document.removeEventListener('pointerdown', onOutsidePointer);
       document.removeEventListener('keydown', onKeyDown);
     });
   });
-
-  const currentMinute = () => props.date < localISODate(now()) ? DAY_MINUTES
-    : props.date > localISODate(now()) ? -1
-      : now().getHours() * 60 + now().getMinutes();
 
   function cancelClose() {
     if (closeTimer) clearTimeout(closeTimer);

@@ -25,7 +25,7 @@ import { api, ApiError, type SyncOp, type SyncResult, type SyncError } from '../
 import { registerFlushHook } from '../lib/sse.js';
 import { mutateTasks, mutateBlocks, tasks, blocks } from './index.js';
 import { addConflict, type ConflictKind } from './conflicts.js';
-import type { Task, Block } from '../lib/api.js';
+import type { Block } from '../lib/api.js';
 
 // On module load, recover any ops left inflight by a previous session (crash / hard reload).
 void requeueInflight();
@@ -284,23 +284,6 @@ if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
 // ── Optimistic mutation helpers ────────────────────────────────────────────────
 
 /**
- * Patch a task optimistically and enqueue a sync op.
- * `fields` must be snake_case API shape (matching the server sync whitelist).
- */
-export async function patchTask(id: string, fields: Partial<Task>): Promise<void> {
-  mutateTasks((prev) => prev?.map((t) => (t.id === id ? { ...t, ...fields } : t)));
-  await enqueue({
-    opId:        uuidv7(),
-    entity:      'task',
-    entityId:    id,
-    fields:      fields as Record<string, unknown>,
-    baseVersion: 0,
-    clientTs:    nowUTC(),
-  });
-  void flush();
-}
-
-/**
  * Patch a block optimistically and enqueue a sync op.
  * `fields` must be snake_case API shape (matching the server sync whitelist).
  */
@@ -317,23 +300,3 @@ export async function patchBlock(id: string, fields: Partial<Block>): Promise<vo
   void flush();
 }
 
-/**
- * Queue a field-scoped objective op (Follow-up 2, option B). Objectives are a
- * server-derived read surface delivered via GET /api/objectives, so there is no
- * local objective store to mutate optimistically — this only durably queues the
- * op so an offline edit round-trips through POST /api/sync on reconnect.
- * `fields` must be snake_case API shape (matching OBJECTIVE_FIELDS on the server).
- */
-export async function enqueueObjectiveOp(id: string, fields: Record<string, unknown>): Promise<void> {
-  await enqueue({ opId: uuidv7(), entity: 'objective', entityId: id, fields, baseVersion: 0, clientTs: nowUTC() });
-  void flush();
-}
-
-/**
- * Queue an objective↔task link change. `linkId` is the join row's surrogate id
- * (server migration 0087); `linked` is 1 to link, 0 to unlink (tombstone).
- */
-export async function enqueueObjectiveTaskOp(linkId: string, linked: 0 | 1): Promise<void> {
-  await enqueue({ opId: uuidv7(), entity: 'objective_task', entityId: linkId, fields: { linked }, baseVersion: 0, clientTs: nowUTC() });
-  void flush();
-}

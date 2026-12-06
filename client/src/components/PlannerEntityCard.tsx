@@ -14,7 +14,7 @@ import { blockColorVar } from '../lib/textures.js';
 import { displayTag } from '../lib/tag-tax.js';
 import { splitTagNames } from '../lib/multi-tag.js';
 import { PX_PER_MIN, minutesIntoDay } from '../lib/grid.js';
-import { type AxisState, yOf as axisYOf, axisHeightPx, visibleExtent, topCollapseEnd, bottomCollapseStart } from '../lib/day-axis.js';
+import { type AxisState } from '../lib/day-axis.js';
 import { isImmovable } from '../lib/drag.js';
 import { ShapeIcon } from './ShapeIcon.js';
 import { LockToggle } from './LockToggle.js';
@@ -23,9 +23,6 @@ import { DatePicker, ModalSheet, TimePicker } from '../ui/index.js';
 function fmtTime(iso: string) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
 }
-
-/** Estimated card height (px) — used only to clamp the anchor so the card stays on-grid. */
-const CARD_H = 196;
 
 /**
  * The expanded Planner entity card (replaces the old header strip for tasks and the
@@ -48,7 +45,6 @@ export function PlannerEntityCard(props: {
   onRequestDeletePlan: (block: Block) => void;
   state?: () => AxisState;
 }) {
-  const axisState = (): AxisState => props.state?.() ?? { topExpanded: false, bottomExpanded: false };
   // Resolve the expanded entity: a focused task, or a focused block.
   const taskSel = (): Task | undefined => {
     const id = activeTask();
@@ -141,22 +137,6 @@ export function PlannerEntityCard(props: {
   // ── Position: anchor to the entity's slot on the segmented axis, clamped so the
   // whole card stays inside the full axis height (never clipped). A start inside a
   // collapsed region pins to that region's expanded edge via visibleExtent.
-  const topPx = () => {
-    const st = axisState();
-    const total = axisHeightPx(st, PX_PER_MIN);
-    const lo = 0;
-    const hi = Math.max(lo, total - CARD_H);
-    const b = block();
-    if (!b) return lo + 8;
-    const startMin = minutesIntoDay(b.start_at, props.day);
-    const ext = visibleExtent(startMin, startMin + 1, st);
-    // Wholly-collapsed start → anchor to the region's expanded-facing edge (07:00 for
-    // the top bar, 21:00 for the bottom), not inside the thin bar. This mirrors
-    // day-axis minAt's collapsed clamp (top→endMin, bottom→startMin).
-    const edgeMin = startMin < topCollapseEnd(st) ? topCollapseEnd(st) : bottomCollapseStart(st);
-    const y = axisYOf(ext ? ext.startMin : edgeMin, st, PX_PER_MIN);
-    return Math.max(lo, Math.min(y, hi));
-  };
 
   // ── Actions ────────────────────────────────────────────────────────────────────
   function edit() {

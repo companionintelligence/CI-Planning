@@ -1,6 +1,6 @@
 import { createSignal, createEffect, createMemo, createResource, onMount, onCleanup, Show, For } from 'solid-js';
 import {
-  X, ChevronDown, ChevronLeft, ChevronRight, Plus, ListTodo, Flame, Boxes, Clock,
+  X, ChevronLeft, ChevronRight, Plus, ListTodo, Flame, Boxes, Clock,
   Calendar, Timer, Flag, Lock, Repeat as RepeatIcon, Link2, Square, Sparkles, AlertTriangle, Search,
   Check as CheckIcon,
 } from 'lucide-solid';

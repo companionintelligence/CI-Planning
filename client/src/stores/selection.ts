@@ -76,9 +76,6 @@ export function setActiveEntity(kind: EntityKind, id: string): void {
   setActiveBlockId(null);
   setActiveEntitySignal({ kind, id });
 }
-export function clearActiveTask(): void {
-  if (activeTask() !== null) setActiveTaskId(null);
-}
 /** Close the expanded card whichever kind of entity it holds. */
 export function clearActiveEntity(): void {
   if (activeTask() !== null) setActiveTaskId(null);

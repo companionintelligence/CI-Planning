@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, beforeAll, afterAll } from 'vitest';
 import { sqlite } from '../src/db/index.js';
 import { SYSTEM_OWNER } from '../src/lib/context.js';
 import { resetDb, startTestServer, api, type TestServer } from './helpers.js';
-import { up as up0037 } from '../src/db/migrations/0037_pattern_blocks.js';
 import { newId } from '../src/lib/ids.js';
 
 /**
@@ -16,8 +15,7 @@ const WEEKDAY = '2026-06-22';
 const WEEKEND = '2026-06-21';
 
 // Runtime code looks up direction tags by kind='direction' (0038/0043 briefly renamed this
-// axis to 'pattern'; 0105 reverted it). The 0037-migration-isolation test also uses
-// 'direction' when it runs up0037 directly.
+// axis to 'pattern'; 0105 reverted it).
 function seedDirections(kind: string = 'direction'): Record<string, string> {
   const ids: Record<string, string> = {};
   for (const name of ['home', 'work', 'community']) {
@@ -90,50 +88,6 @@ afterAll(async () => { await srv.close(); });
 beforeEach(() => {
   resetDb();
   sqlite.exec(`DELETE FROM flight_plan; DELETE FROM pattern_tasks; DELETE FROM patterns;`);
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Skipped: 0043 temporarily renamed direction_tag_id → pattern_tag_id; up0037 prepares an
-// INSERT using direction_tag_id which failed on the post-0043 (pre-0105) schema. Historical
-// seeding is covered by the direction-aware placement tests below.
-describe.skip('0037 migration', () => {
-  it('is idempotent (table already exists from server startup)', () => {
-    expect(() => up0037(sqlite)).not.toThrow();
-  });
-
-  it('seeds default windows for the base directions when an owner has none', () => {
-    // resetDb cleared tags (cascading pattern_blocks). Re-insert directions then run migration.
-    // up0037 predates the 0038 rename, so it matches kind='direction'.
-    const dirs = seedDirections('direction');
-    up0037(sqlite);
-
-    const rows = sqlite
-      .prepare(`SELECT direction_tag_id, day_type, start_time, end_time FROM pattern_blocks WHERE owner_id = ? ORDER BY day_type, start_time`)
-      .all(OWNER) as { direction_tag_id: string; day_type: string; start_time: string; end_time: string }[];
-
-    // 3 directions × 2 day types × varying range counts = 10 total
-    // workday: home×2, work×1, community×2 = 5; weekend: home×1, work×1, community×1 = 3... wait
-    // workday: home (07-08, 18-23), work (09-18), community (08-09, 18-21) = 5 rows
-    // weekend: home (08-23), work (10-12), community (08-22) = 3 rows => 8 total
-    expect(rows.length).toBe(8);
-    // work weekday window
-    const workWd = rows.filter((r) => r.direction_tag_id === dirs.work && r.day_type === 'workday');
-    expect(workWd).toHaveLength(1);
-    expect(workWd[0]).toMatchObject({ start_time: '09:00', end_time: '18:00' });
-    // home has 2 workday windows
-    const homeWd = rows.filter((r) => r.direction_tag_id === dirs.home && r.day_type === 'workday');
-    expect(homeWd).toHaveLength(2);
-  });
-
-  it('does not double-seed if pattern_blocks already exist for the owner', () => {
-    const dirs = seedDirections();
-    up0037(sqlite); // first seed
-    const countAfterFirst = (sqlite.prepare(`SELECT COUNT(*) c FROM pattern_blocks WHERE owner_id = ?`).get(OWNER) as { c: number }).c;
-    up0037(sqlite); // second call must be idempotent
-    const countAfterSecond = (sqlite.prepare(`SELECT COUNT(*) c FROM pattern_blocks WHERE owner_id = ?`).get(OWNER) as { c: number }).c;
-    expect(countAfterSecond).toBe(countAfterFirst);
-    expect(dirs.home).toBeTruthy(); // appease eslint
-  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

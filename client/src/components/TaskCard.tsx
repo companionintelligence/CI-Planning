@@ -2,7 +2,7 @@ import { createSignal, Show, For, createResource, onMount, onCleanup } from 'sol
 import { Portal } from 'solid-js/web';
 import { setActiveTask } from '../stores/selection.js';
 import { revealDetails } from '../stores/ui.js';
-import { ChevronRight, ChevronDown, Plus, Pencil, Trash2, Archive, Repeat, Flame, SkipForward, Rocket, X, Shapes, Target, Check, Sparkles, Share2 } from 'lucide-solid';
+import { ChevronRight, ChevronDown, Plus, Pencil, Trash2, Archive, Repeat, Flame, SkipForward, Rocket, Shapes, Target, Check, Sparkles, Share2 } from 'lucide-solid';
 import { type Task, type RecurringScope, api } from '../lib/api.js';
 import { ObjectiveMenu } from './ObjectiveMenu.js';
 import { RoutineMenu } from './RoutineMenu.js';
@@ -166,7 +166,7 @@ export function TaskCard(props: Props) {
   const [showSubs, setShowSubs] = createSignal(false);
   const [subsFetched, setSubsFetched] = createSignal(false);
 
-  const [subtasks, { refetch: refetchSubs }] = createResource(
+  const [subtasks] = createResource(
     () => (showSubs() && subsFetched() ? props.task.id : null),
     (id) => api.tasks.subtasks(id).then(r => r.subtasks)
   );

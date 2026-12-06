@@ -238,12 +238,3 @@ export function boundRuleBefore(rule: string, splitLocalDate: string, tz: string
   return parseRule(`${withoutBounds};UNTIL=${stamp}`);
 }
 
-/**
- * True when a bounded rule yields NO occurrences at or after its own start — i.e. the
- * split landed on the first occurrence, so the "before" half is empty and the original
- * template should be removed outright rather than left as a series with nothing in it.
- */
-export function ruleIsEmptyBefore(t: Template, splitLocalDate: string): boolean {
-  const first = occurrencesBetween(t, '1970-01-01', splitLocalDate);
-  return first.filter((d) => d < splitLocalDate).length === 0;
-}

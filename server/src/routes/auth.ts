@@ -162,15 +162,15 @@ const localSignupEnabled = () => localLoginEnabled() && config.auth.signup !== '
 /**
  * A4 — what `GET /api/auth/config` reports (the client's bootstrap probe). One shape
  * for every mode so the login screen is driven by capability flags, not by inferring
- * them from `mode` + `disableOidc` (kept for one release; clients should read the
- * flags). `signup` names the sign-up AFFORDANCE the login screen should offer:
+ * them from `mode` + `disableOidc` (still sent for clients built before these flags existed;
+ * the current client reads `portal` and `local`). `signup` names the sign-up AFFORDANCE the login screen should offer:
  * `portal` whenever Companion Portal is on (B1 — the portal owns sign-up; a Hub user
  * must be a member of the Hub's organization, which the portal enforces at the
  * redirect check), else the local policy (B2) or `off`.
  */
 export interface AuthConfigPayload {
   mode: typeof config.auth.mode;
-  /** Deprecated for clients — superseded by `portal`/`local`. Removed next release. */
+  /** Deprecated: still sent for clients built before `portal`/`local`; the current client reads those. */
   disableOidc: boolean;
   portal: boolean;
   local: boolean;

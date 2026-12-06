@@ -1443,7 +1443,7 @@ export type AuthMode = 'test' | 'standalone' | 'sso';
 export type AuthSignupAffordance = 'portal' | 'invite' | 'open' | 'off';
 export interface AuthConfigResponse {
   mode: AuthMode;
-  /** @deprecated kept one release — read `portal` / `local` instead. */
+  /** @deprecated still sent for clients built before `portal` / `local`; this client reads those. */
   disableOidc: boolean;
   /** "Continue with Companion Portal" is available (mode sso, OIDC not disabled). */
   portal: boolean;

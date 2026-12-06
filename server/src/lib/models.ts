@@ -117,11 +117,6 @@ export function setInstalledModels(models: InstalledModel[] | null): void {
   installed = models;
 }
 
-/** The cached installed set, or null when never probed. */
-export function installedModels(): InstalledModel[] | null {
-  return installed;
-}
-
 /** `"3.2B"` → 3.2, `"873.44M"` → 0.87344, unparseable → null. */
 export function parseParamB(size: string | null | undefined): number | null {
   if (!size) return null;

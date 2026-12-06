@@ -48,7 +48,7 @@ The phrase splits into two claims that must not be conflated:
 
 **Resulting model:** `schema.ts` = authoritative *description*; the raw-SQL runner = authoritative *execution*; a CI drift-check keeps them in agreement so (A) holds by enforcement, not vigilance. If drizzle-kit is ever wanted, the only sane form is **hybrid** — runner keeps data/rebuild migrations, drizzle-kit generates purely-additive schema migrations going forward — not a wholesale replacement.
 
-**Enforcement (implemented in this change):** `server/src/scripts/check-schema-drift.ts` applies every migration to a throwaway DB, introspects it, and diffs table/column presence against the tables declared in `schema.ts`; it exits non-zero on any missing/extra table or column (NOT NULL / PK differences are warnings; type-affinity is intentionally not compared to avoid false positives). Wired as `pnpm --filter server db:check-drift` and added to `.github/workflows/ci.yml` right after typecheck. This makes the exact drift found here (11 missing tables) impossible to merge again. *(Not run in the review sandbox — no `better-sqlite3` build toolchain — but it runs in CI, where deps build normally.)* This ADR + the runner-vs-Drizzle rationale should also be reflected in `ARCHITECTURE.md`.
+**Enforcement (not yet wired into CI):** `server/src/scripts/check-schema-drift.ts` (run with `pnpm --filter server db:check-drift`) applies every migration to a throwaway DB, introspects it, and diffs table/column presence against the tables declared in `schema.ts`; it exits non-zero on any missing/extra table or column (NOT NULL / PK differences are warnings; type-affinity is intentionally not compared to avoid false positives). Wired as `pnpm --filter server db:check-drift` and added to `.github/workflows/ci.yml` right after typecheck. This makes the exact drift found here (11 missing tables) impossible to merge again. *(Not run in the review sandbox — no `better-sqlite3` build toolchain — but it runs in CI, where deps build normally.)* This ADR + the runner-vs-Drizzle rationale should also be reflected in `ARCHITECTURE.md`.
 
 ### 4. The plan was server-only; the client auth screens were unspecced — **fixed**
 The client (`client/`, **SolidJS** + `@solidjs/router` + `lucide-solid` + CI-Hub color tokens — not React) has **no auth-gated routes today**; every route in `App.tsx` is open because test/standalone mode injects the owner. `AUTH_MODE=local` needs real UI that no doc owned.
@@ -75,7 +75,7 @@ The client (`client/`, **SolidJS** + `@solidjs/router` + `lucide-solid` + CI-Hub
 | File | Change |
 |---|---|
 | `server/src/db/schema.ts` | **Code:** added the 11 missing table definitions (finding #3), matched to live migration shape. |
-| `server/src/scripts/check-schema-drift.ts` | **Code (new):** CI drift guard — migrates a throwaway DB, diffs tables/columns against `schema.ts`, fails on drift (finding #3 enforcement). |
+| `server/src/scripts/check-schema-drift.ts` | **Code (new):** drift guard, run with `pnpm --filter server db:check-drift` (no CI job runs it yet) — migrates a throwaway DB, diffs tables/columns against `schema.ts`, fails on drift (finding #3 enforcement). |
 | `server/package.json` | Added `db:check-drift` script. |
 | `.github/workflows/ci.yml` | Added a "Schema drift check" step after typecheck. |
 | `docs/S-schema-consolidation.md` | Fixed `tags.kind` note (#1); corrected status/migration-head premise (#7). |

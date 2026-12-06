@@ -7,7 +7,7 @@ import {
 } from 'lucide-solid';
 import type { Component } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { api, type PatternRange, type Tag } from '../../lib/api.js';
+import { api, type Tag } from '../../lib/api.js';
 import { PATTERN_COLORS, colorVar } from '../../lib/pattern-meta.js';
 import { refetchPatternBlocks, refetchPatternPrefs, refetchTags, showToast } from '../../stores/index.js';
 import { TimePicker } from '../../ui/index.js';

@@ -1,7 +1,7 @@
 import { store } from '../db/store.js';
 import { writeAudit } from '../lib/audit.js';
 import { isoWeekKey } from '../lib/tz.js';
-import { localISODate, isValidISODate } from '../lib/dates.js';
+import { isValidISODate } from '../lib/dates.js';
 
 /**
  * services/reflections.ts (Phase W · W8b, Decision 3) — the owner-scoped CRUD/validation
@@ -333,7 +333,3 @@ export async function deleteGoal(owner: string, kind: string, position: number, 
   return { ok: true, removed: result.changes > 0 };
 }
 
-/** Convenience: today's local date, matching the routes' default period. */
-export function defaultPeriod(): string {
-  return localISODate();
-}

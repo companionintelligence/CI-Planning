@@ -1,7 +1,7 @@
 import { store } from '../db/store.js';
 import { utcDayBounds, zonedWallTimeToUTC } from '../lib/tz.js';
 import { ownerTimezone } from './recurrence-generate.js';
-import { MS_PER_MIN, buildGaps, type Gap } from './scheduler.js';
+import { buildGaps, type Gap } from './scheduler.js';
 import { stage } from '../services/flight-plan.js';
 import { revertTaskPlacementStatus } from '../services/block-task-sync.js';
 import { stampRow } from '../sync/apply.js';
@@ -114,9 +114,6 @@ export async function proposeDayReflow(owner: string, date: string): Promise<Ref
   const empty: ReflowProposal = { date, day_type: report.day_type, moves: [], unschedule: [], kept_locked };
   if (movable.length === 0) return empty;
 
-  const prefs = await store()
-    .prepare(`SELECT min_break_minutes FROM scheduling_prefs WHERE owner_id = ?`)
-    .get<{ min_break_minutes: number | null }>(owner);
   const breakMs = 0; // Reflow places work back-to-back; breaks are not reserved slots.
 
   const facts = await taskFacts(owner, movable.map((c) => c.task_id).filter((t): t is string => !!t));
