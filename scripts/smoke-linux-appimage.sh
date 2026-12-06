@@ -5,8 +5,11 @@
 #
 #   scripts/smoke-linux-appimage.sh <path-to.AppImage> [window-title]
 #
-# Needs xvfb-run, xdotool and pgrep. The AppImage runs with --appimage-extract-and-run, so FUSE is
-# not needed. SMOKE_WINDOW_TIMEOUT (default 120 seconds) and SMOKE_SETTLE_SECONDS (default 15) set
+# Needs xvfb-run, xdotool and pgrep, and the host's graphics libraries (libEGL, libGL, libgbm: an
+# AppImage leaves them to the host). The AppImage runs with --appimage-extract-and-run, so FUSE is
+# not needed. If the app stops before its window appears, the script fails at once with the app's
+# own output, instead of waiting out the timeout.
+# SMOKE_WINDOW_TIMEOUT (default 120 seconds) and SMOKE_SETTLE_SECONDS (default 15) set
 # the two waits. SMOKE_PROCESS (default companion-planning-desktop) names the process to look for.
 # It is read from the environment on purpose: a name passed as an argument would appear in this
 # script's own command line, and pgrep -f matches command lines, so the check could pass with the
@@ -30,7 +33,8 @@ if [ -z "${DISPLAY:-}" ]; then
 fi
 
 chmod +x "$appimage"
-export GDK_BACKEND=x11 NO_AT_BRIDGE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
+# The virtual display has no GPU, so the web view must not use the hardware (DMABUF) renderer.
+export GDK_BACKEND=x11 NO_AT_BRIDGE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
 log="$(mktemp)"
 
 "$appimage" --appimage-extract-and-run >"$log" 2>&1 &
@@ -57,8 +61,15 @@ window_visible() {
   xdotool search --onlyvisible --name "$title" >/dev/null 2>&1
 }
 
+# The launcher is gone and no process of the app is left: it stopped by itself (a missing library,
+# a crash). Waiting out the rest of the timeout would only delay the reason, which is in the log.
+app_gone() {
+  ! kill -0 "$pid" 2>/dev/null && ! pgrep -f "$process" >/dev/null 2>&1
+}
+
 deadline=$((SECONDS + window_timeout))
 until window_visible; do
+  app_gone && fail "The app stopped before any window titled '$title' appeared."
   [ "$SECONDS" -lt "$deadline" ] || fail "No window titled '$title' appeared within ${window_timeout}s."
   sleep 1
 done
