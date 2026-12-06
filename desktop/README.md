@@ -29,11 +29,23 @@ pnpm --filter desktop exec tauri build --debug --bundles app   # an unsigned deb
 cargo test --manifest-path desktop/src-tauri/Cargo.toml        # needs client/dist to exist first
 ```
 
-The bundles are not code-signed or notarised, so a bundle copied to another Mac needs the usual Gatekeeper approval.
+Local builds are not code-signed or notarised, so a bundle copied to another Mac needs the usual Gatekeeper approval. Signed releases come from the release workflow below.
 
 ## CI
 
-`.github/workflows/desktop-build.yml` builds the macOS, Windows and Linux bundles. It is manual only (`gh workflow run desktop-build.yml --repo companionintelligence/CI-Planning --ref <branch>`), and it publishes nothing. The Linux job writes `SHA256SUMS` for the AppImage, `.deb` and `.rpm` into the bundle folder. The `smoke-linux` job then checks those sums and starts the AppImage under a virtual display with `scripts/smoke-linux-appimage.sh`: its window must appear, and the app must still be running and showing it 15 seconds later.
+`.github/workflows/desktop-build.yml` builds the unsigned macOS (Apple silicon), Windows and Linux bundles. It is manual only (`gh workflow run desktop-build.yml --repo companionintelligence/CI-Planning --ref <branch>`), and it publishes nothing. `platforms` picks one platform or all; `linux_runner` is the runner that builds the Linux bundles (`ubuntu-24.04` by default, `ubuntu-22.04` for older distributions), which sets the oldest glibc they run on. The macOS artifact holds the `.dmg` and the zipped `.app`, because an artifact drops file permissions. The Linux job writes `SHA256SUMS` for the AppImage, `.deb` and `.rpm` into the bundle folder. The `smoke-linux` job then checks those sums and starts the AppImage under a virtual display with `scripts/smoke-linux-appimage.sh`: its window must appear, and the app must still be running and showing it 15 seconds later.
+
+## Release signing
+
+`.github/workflows/desktop-release.yml` runs the build above and, when `sign` is ticked, signs its bundles in the protected `production` environment. Without `sign` it is a dry run that reads no signing secret. The signed files are workflow artifacts; nothing is published.
+
+| Platform | What is signed | Environment secrets |
+|---|---|---|
+| macOS | The `.app` (Developer ID, hardened runtime), notarized and stapled; a new `.dmg`, signed, notarized and stapled | `APPLE_CERTIFICATE` (base64 `.p12` with the Developer ID Application certificate and, for a G2 certificate, its intermediate), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific password), `APPLE_TEAM_ID` |
+| Windows | The MSI and NSIS installers, with Azure Artifact Signing | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_CERTIFICATE_PROFILE`, `AZURE_SIGNING_PUBLISHER_NAME` (the certificate's subject name, so the logs can hide it) |
+| Linux | A detached OpenPGP signature of `SHA256SUMS` (`SHA256SUMS.asc`) | `LINUX_GPG_PRIVATE_KEY` (armored export, or its base64), `LINUX_GPG_PASSPHRASE` |
+
+The macOS job prints the certificate's issuer and warns unless it is Apple's Developer ID G2 authority; the earlier authority stops signing on 2027-02-01. The Azure sign-in uses OpenID Connect, so the app registration needs a federated credential for this repository's `production` environment. The installed program inside the Windows installers is not signed on its own. Publish the Linux public key so that people can check the signature: `gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c SHA256SUMS`.
 
 ## Icons
 

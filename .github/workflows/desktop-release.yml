@@ -1,0 +1,294 @@
+name: Desktop Release
+
+# Builds the desktop bundles (desktop-build.yml) and signs them when asked. Started by hand.
+# Without `sign` the run is a dry run: it makes the unsigned bundles and reads no signing secret.
+# With `sign`, jobs in the protected production environment sign the bundles of the same run:
+#
+#   sign-macos    Developer ID: signs the app, notarizes and staples it, then builds a signed,
+#                 notarized and stapled disk image
+#   sign-windows  Azure Artifact Signing of the MSI and NSIS installers
+#   sign-linux    detached OpenPGP signature of SHA256SUMS
+#
+# Signing starts only when every bundle job and the Linux smoke test passed. Nothing is published:
+# the signed files are workflow artifacts. The secrets are listed in desktop/README.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: Which desktop platforms
+        type: choice
+        options: [all, macos, windows, linux]
+        default: all
+      sign:
+        description: Sign with the production environment's secrets (off is an unsigned dry run)
+        type: boolean
+        default: false
+      linux_runner:
+        description: Runner for the Linux bundles (its glibc is the oldest they run on)
+        type: choice
+        options: [ubuntu-24.04, ubuntu-22.04]
+        default: ubuntu-24.04
+
+permissions:
+  contents: read
+  packages: read # @companionintelligence/* come from GitHub Packages (see .npmrc)
+
+concurrency:
+  group: planning-desktop-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/desktop-build.yml
+    with:
+      platforms: ${{ inputs.platforms }}
+      linux_runner: ${{ inputs.linux_runner }}
+
+  sign-macos:
+    name: Sign and notarize (macOS)
+    needs: build
+    if: inputs.sign && (inputs.platforms == 'all' || inputs.platforms == 'macos')
+    runs-on: macos-26
+    environment: production
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require the macOS signing secrets
+        id: secrets
+        env:
+          HAVE_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAVE_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          HAVE_APPLE_ID: ${{ secrets.APPLE_ID != '' }}
+          HAVE_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD != '' }}
+          HAVE_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+        run: bash scripts/ci/require-secrets.sh "macOS signing" APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+      - uses: actions/download-artifact@v7
+        with:
+          name: companion-planning-desktop-macOS-unsigned-${{ needs.build.outputs.suffix }}
+          path: unsigned
+      - name: Unpack the app
+        run: |
+          set -euo pipefail
+          set -- unsigned/macos/*.app.zip
+          [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "::error::Expected one zipped .app"; exit 1; }
+          ditto -x -k "$1" app
+      - name: Import the Developer ID certificate
+        env:
+          APPLE_CERTIFICATE: ${{ steps.secrets.outputs.complete == 'true' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ steps.secrets.outputs.complete == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+        run: bash scripts/ci/macos-import-signing.sh
+      - name: Sign the app
+        id: sign
+        run: bash scripts/ci/macos-sign-app.sh app/*.app
+      - name: Notarize and staple the app
+        id: notarize_app
+        env:
+          APPLE_ID: ${{ steps.secrets.outputs.complete == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ steps.secrets.outputs.complete == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ steps.secrets.outputs.complete == 'true' && secrets.APPLE_TEAM_ID || '' }}
+        run: bash scripts/ci/macos-notarize.sh app/*.app
+      - name: Build and sign the disk image
+        id: dmg
+        run: |
+          set -euo pipefail
+          version="$(plutil -extract version raw -o - desktop/src-tauri/tauri.conf.json)"
+          set -- app/*.app
+          bash scripts/ci/macos-dmg.sh "$1" "signed/companion-planning-$version-macos-arm64.dmg"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - name: Notarize and staple the disk image
+        id: notarize_dmg
+        env:
+          APPLE_ID: ${{ steps.secrets.outputs.complete == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ steps.secrets.outputs.complete == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ steps.secrets.outputs.complete == 'true' && secrets.APPLE_TEAM_ID || '' }}
+        run: bash scripts/ci/macos-notarize.sh signed/*.dmg
+      - name: Package the stapled app and write checksums
+        env:
+          VERSION: ${{ steps.dmg.outputs.version }}
+        run: |
+          set -euo pipefail
+          set -- app/*.app
+          ditto -c -k --sequesterRsrc --keepParent "$1" "signed/companion-planning-$VERSION-macos-arm64.app.zip"
+          (cd signed && shasum -a 256 ./*.dmg ./*.zip >SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: companion-planning-desktop-macOS-signed-attempt${{ github.run_attempt }}
+          path: signed/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/planning-developer-id.keychain-db" 2>/dev/null || true
+      - name: Summary
+        if: always()
+        env:
+          SIGN: ${{ steps.sign.outcome }}
+          APP: ${{ steps.notarize_app.outcome }}
+          DMG: ${{ steps.notarize_dmg.outcome }}
+          UPLOAD: ${{ steps.upload.outcome }}
+        run: |
+          {
+            echo "### macOS, Developer ID"
+            echo "Signing: ${SIGN:-not run}. App notarization: ${APP:-not run}. Disk image notarization: ${DMG:-not run}. Upload of the signed files: ${UPLOAD:-not run}."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  # No checkout here: everything runs from this file, so line-ending settings cannot break a script.
+  sign-windows:
+    name: Sign (Windows)
+    needs: build
+    if: inputs.sign && (inputs.platforms == 'all' || inputs.platforms == 'windows')
+    runs-on: windows-latest
+    environment: production
+    timeout-minutes: 30
+    permissions:
+      id-token: write # signs in to Azure with this job's OIDC token
+    steps:
+      - name: Require the Windows signing secrets
+        id: secrets
+        shell: bash
+        env:
+          HAVE_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
+          HAVE_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          HAVE_AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID != '' }}
+          HAVE_AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT != '' }}
+          HAVE_AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT != '' }}
+          HAVE_AZURE_CERTIFICATE_PROFILE: ${{ secrets.AZURE_CERTIFICATE_PROFILE != '' }}
+          HAVE_AZURE_SIGNING_PUBLISHER_NAME: ${{ secrets.AZURE_SIGNING_PUBLISHER_NAME != '' }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_SUBSCRIPTION_ID AZURE_SIGNING_ENDPOINT \
+            AZURE_SIGNING_ACCOUNT AZURE_CERTIFICATE_PROFILE AZURE_SIGNING_PUBLISHER_NAME; do
+            flag="HAVE_$name"
+            [ "${!flag:-false}" = true ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "**Windows signing was not run.** These secrets are not set:$missing" >>"$GITHUB_STEP_SUMMARY"
+            echo "::error::Windows signing was requested, but these secrets are not set:$missing"
+            exit 1
+          fi
+          echo "complete=true" >>"$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v7
+        with:
+          name: companion-planning-desktop-Windows-unsigned-${{ needs.build.outputs.suffix }}
+          path: installers
+      # The signing tool prints the certificate's subject, so the publisher's name is hidden first.
+      - name: Mask the publisher name
+        shell: bash
+        env:
+          PUBLISHER: ${{ steps.secrets.outputs.complete == 'true' && secrets.AZURE_SIGNING_PUBLISHER_NAME || '' }}
+        run: echo "::add-mask::$PUBLISHER"
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ steps.secrets.outputs.complete == 'true' && secrets.AZURE_CLIENT_ID || '' }}
+          tenant-id: ${{ steps.secrets.outputs.complete == 'true' && secrets.AZURE_TENANT_ID || '' }}
+          subscription-id: ${{ steps.secrets.outputs.complete == 'true' && secrets.AZURE_SUBSCRIPTION_ID || '' }}
+      - name: Sign the installers
+        id: sign
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ steps.secrets.outputs.complete == 'true' && secrets.AZURE_SIGNING_ENDPOINT || '' }}
+          signing-account-name: ${{ steps.secrets.outputs.complete == 'true' && secrets.AZURE_SIGNING_ACCOUNT || '' }}
+          certificate-profile-name: ${{ steps.secrets.outputs.complete == 'true' && secrets.AZURE_CERTIFICATE_PROFILE || '' }}
+          files-folder: ${{ github.workspace }}/installers
+          files-folder-filter: exe,msi
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+      - name: Check every installer's signature and write checksums
+        id: check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Resolve-Path installers).Path
+          $files = @(Get-ChildItem -Path $root -Recurse -File | Where-Object { $_.Extension -in '.exe', '.msi' })
+          if ($files.Count -eq 0) { throw 'No installers to check' }
+          $sums = foreach ($file in $files) {
+            # Only the status: the signature details name the publisher.
+            $status = (Get-AuthenticodeSignature -FilePath $file.FullName).Status
+            Write-Host "$($file.Name): $status"
+            if ($status -ne 'Valid') { throw "$($file.Name) is not validly signed" }
+            $hash = (Get-FileHash -Algorithm SHA256 -Path $file.FullName).Hash.ToLower()
+            "$hash  $($file.FullName.Substring($root.Length + 1).Replace('\', '/'))"
+          }
+          [System.IO.File]::WriteAllText("$root/SHA256SUMS", ($sums -join "`n") + "`n")
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: companion-planning-desktop-Windows-signed-attempt${{ github.run_attempt }}
+          path: |
+            installers/msi/*.msi
+            installers/nsis/*.exe
+            installers/SHA256SUMS
+          retention-days: 7
+          if-no-files-found: error
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          SIGN: ${{ steps.sign.outcome }}
+          CHECK: ${{ steps.check.outcome }}
+          UPLOAD: ${{ steps.upload.outcome }}
+        run: |
+          {
+            echo "### Windows, Azure Artifact Signing"
+            echo "Signing: ${SIGN:-not run}. Signature check: ${CHECK:-not run}. Upload of the signed installers: ${UPLOAD:-not run}."
+            echo "The installers are signed; the program they install is not signed on its own."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  sign-linux:
+    name: Sign (Linux checksums)
+    needs: build
+    if: inputs.sign && (inputs.platforms == 'all' || inputs.platforms == 'linux')
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require the Linux signing secrets
+        id: secrets
+        env:
+          HAVE_LINUX_GPG_PRIVATE_KEY: ${{ secrets.LINUX_GPG_PRIVATE_KEY != '' }}
+          HAVE_LINUX_GPG_PASSPHRASE: ${{ secrets.LINUX_GPG_PASSPHRASE != '' }}
+        run: bash scripts/ci/require-secrets.sh "Linux signing" LINUX_GPG_PRIVATE_KEY LINUX_GPG_PASSPHRASE
+      - uses: actions/download-artifact@v7
+        with:
+          name: companion-planning-desktop-Linux-unsigned-${{ needs.build.outputs.suffix }}
+          path: bundles
+      - name: Sign SHA256SUMS
+        id: sign
+        env:
+          LINUX_GPG_PRIVATE_KEY: ${{ steps.secrets.outputs.complete == 'true' && secrets.LINUX_GPG_PRIVATE_KEY || '' }}
+          LINUX_GPG_PASSPHRASE: ${{ steps.secrets.outputs.complete == 'true' && secrets.LINUX_GPG_PASSPHRASE || '' }}
+        run: bash scripts/ci/linux-sign.sh bundles
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: companion-planning-desktop-Linux-signed-attempt${{ github.run_attempt }}
+          path: bundles/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Summary
+        if: always()
+        env:
+          SIGN: ${{ steps.sign.outcome }}
+          UPLOAD: ${{ steps.upload.outcome }}
+        run: |
+          {
+            echo "### Linux, signed checksums"
+            echo "Signature of SHA256SUMS: ${SIGN:-not run}. Upload of the bundles with SHA256SUMS.asc: ${UPLOAD:-not run}."
+          } >>"$GITHUB_STEP_SUMMARY"

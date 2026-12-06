@@ -10,21 +10,35 @@ name: Mobile Build
 #                                            code signing OFF, so it runs only in the
 #                                            Simulator, never on a device.
 #
-# Manual only, like every other workflow in this repo (org CI policy: workflow_dispatch
-# only; native runner minutes are the expensive ones). Run it by hand when a change to
-# client/ or mobile/ needs a second opinion from a clean runner:
+# The Android job also fails when the APK is not ready for 16 KB memory pages
+# (scripts/ci/check-android-16kb.sh). The iOS job uses the runner's default Xcode unless
+# `xcode_version` names another installed one; `ios_runner` can pick the Xcode 27 image.
+#
+# Manual only (org CI policy: workflow_dispatch only; native runner minutes are the
+# expensive ones). Run it by hand when a change to client/ or mobile/ needs a second
+# opinion from a clean runner:
 #
 #   gh workflow run mobile-build.yml --repo companionintelligence/CI-Planning --ref <branch>
 #
 # This workflow is independent of docker-publish.yml and release tags: it publishes
 # nothing, pushes nothing, and its artifacts expire after 7 days.
 #
-# A store-ready Android AAB / iOS .ipa needs release signing credentials and store
-# listings that do not exist yet; see "What a store submission would still need" in the
-# README.
+# Release builds (unsigned APK, AAB and device archive, and signing when asked) are in
+# mobile-release.yml. A store submission also needs listings that do not exist yet; see
+# "What a store submission would still need" in the README.
 
 on:
   workflow_dispatch:
+    inputs:
+      ios_runner:
+        description: Runner image for the iOS job
+        type: choice
+        options: [macos-26, xcode-27]
+        default: macos-26
+      xcode_version:
+        description: Xcode version installed on that runner, for example 26.6 (empty uses its default)
+        type: string
+        default: ''
 
 concurrency:
   group: mobile-${{ github.ref }}
@@ -104,15 +118,24 @@ jobs:
           path: mobile/android/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 7
           if-no-files-found: error
+          overwrite: true
+
+      - name: Check 16 KB page support
+        run: bash scripts/ci/check-android-16kb.sh mobile/android/android/app/build/outputs/apk/debug/app-debug.apk
 
   ios:
     name: iOS (Simulator .app)
     # Capacitor 8 needs Xcode 26+.
-    runs-on: macos-26
+    runs-on: ${{ inputs.ios_runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Select Xcode
+        env:
+          XCODE_VERSION: ${{ inputs.xcode_version }}
+        run: bash scripts/ci/select-xcode.sh
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -174,3 +197,4 @@ jobs:
           path: ${{ runner.temp }}/companion-planning-ios-simulator.zip
           retention-days: 7
           if-no-files-found: error
+          overwrite: true

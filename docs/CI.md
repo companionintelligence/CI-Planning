@@ -12,10 +12,10 @@ access. `--ref` matters - the workflow file is read from that branch, so a
 workflow that only exists on your feature branch must be dispatched against it.
 
 Full cross-repo runbook: `CI-Local-CICD/RUNBOOK.md` (regenerate with
-`ci-local docs`). This file is generated - do not hand-edit. Two parts below were
-corrected by hand because the generator does not know them (the mobile build, and the
-tag ref on the release command); regenerating drops both. The merge gate itself is in
-[CONTRIBUTING.md](../CONTRIBUTING.md).
+`ci-local docs`). This file is generated - do not hand-edit. Some parts below were
+corrected by hand because the generator does not know them (the mobile and desktop
+builds and releases, and the tag ref on the release command); regenerating drops them.
+The merge gate itself is in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ---
 
@@ -62,6 +62,25 @@ is independent of release tags.
 
 ```bash
 gh workflow run mobile-build.yml --repo companionintelligence/CI-Planning --ref main
+```
+
+**Mobile Release Artifacts** — `mobile-release.yml`
+
+Unsigned release APK, AAB and iOS archive; signing and TestFlight upload only when asked. See
+[the release manager handoff](mobile-store/RELEASE-MANAGER.md).
+
+```bash
+gh workflow run mobile-release.yml --repo companionintelligence/CI-Planning --ref main \
+  -f platform=both -f version_name=<major.minor.patch> -f build_number=<n>
+```
+
+### Build the desktop app
+
+**Desktop Build** — `desktop-build.yml` (unsigned bundles), and **Desktop Release** —
+`desktop-release.yml` (signing only when asked). See [desktop/README.md](../desktop/README.md).
+
+```bash
+gh workflow run desktop-release.yml --repo companionintelligence/CI-Planning --ref main
 ```
 
 ### Cut a release

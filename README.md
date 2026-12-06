@@ -2582,37 +2582,45 @@ Inside either shell directory, `pnpm build` is `build:web` (the client build abo
 and `capacitor.config.json` that `cap sync` writes into them are git-ignored.
 
 The manual workflow [`.github/workflows/mobile-build.yml`](.github/workflows/mobile-build.yml) builds
-both on clean runners and uploads a debug APK and a zipped Simulator `.app` as artifacts. Like every
-workflow here it is `workflow_dispatch` only (`gh workflow run mobile-build.yml --ref <branch>`), and
-it is independent of the Docker publish workflow and release tags.
+both on clean runners and uploads a debug APK and a zipped Simulator `.app` as artifacts. It also fails
+if the APK is not ready for devices with 16 KB memory pages. It is `workflow_dispatch` only
+(`gh workflow run mobile-build.yml --ref <branch>`), and it is independent of the Docker publish
+workflow and release tags.
 
-The manual [mobile release artifact workflow](.github/workflows/mobile-release.yml) builds a signed
-Android AAB and/or iOS IPA after the unsigned build passes for the same commit. It requires signing
-secrets in the protected `production` environment and uploads artifacts for the release manager;
-it does not submit to either store. See the [release manager handoff](docs/mobile-store/RELEASE-MANAGER.md).
+The manual [mobile release artifact workflow](.github/workflows/mobile-release.yml) builds an unsigned
+release APK and AAB (target API 36) and an unsigned iOS device archive. With `sign` ticked, and after a
+successful `mobile-build.yml` run for the same commit, jobs in the protected `production` environment
+sign the Android files with the Play upload key and export a signed iOS `.ipa`;
+`upload_to_testflight` also sends that build to App Store Connect. Nothing is sent to Google Play and
+nothing is submitted for review. Both mobile workflows take `ios_runner` (`macos-26` or `xcode-27`,
+the image with the iOS 27 SDK) and `xcode_version`. See the
+[release manager handoff](docs/mobile-store/RELEASE-MANAGER.md).
 
 ### What a store submission would still need
 
-The artifacts above are for development and QA: the APK is signed with Gradle's throwaway debug key
-and the Simulator `.app` is unsigned. Nothing here is store-ready.
+Nothing from `mobile-build.yml` is store-ready: the APK is signed with Gradle's throwaway debug key
+and the Simulator `.app` is unsigned. A signed `mobile-release.yml` run produces the signed AAB, APK
+and `.ipa`, and a submission also needs the following.
 
 - **Accounts and signing.** An Apple Developer Program membership (register the bundle id; a
-  distribution certificate and provisioning profile; provide the Team ID to the release workflow) and a Google
-  Play Console developer account. Android needs an upload keystore and a signed AAB
-  (`bundleRelease`); the Gradle project reads release signing credentials from the release workflow's
-  environment, and `versionCode` /
-  `versionName` default to the placeholders `1` / `1.0`; set them per build with `-PappVersionCode=<n>`
-  and `-PappVersionName=<name>`. The iOS `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` are set per
-  build with `xcodebuild MARKETING_VERSION=<name> CURRENT_PROJECT_VERSION=<n>`. The manual release
-  artifact workflow supplies both values and refuses to run without the signing secrets.
+  distribution certificate and provisioning profile; the Team ID) and a Google Play Console developer
+  account. Android needs an upload keystore; the release workflow signs the AAB and APK with it. For a
+  signed local build, the Gradle project reads `PLANNING_ANDROID_KEYSTORE_FILE`,
+  `PLANNING_ANDROID_KEYSTORE_PASSWORD`, `PLANNING_ANDROID_KEY_ALIAS` and
+  `PLANNING_ANDROID_KEY_PASSWORD`. `versionCode` / `versionName` default to the placeholders
+  `1` / `1.0`; set them per build with `-PappVersionCode=<n>` and `-PappVersionName=<name>`. The iOS
+  `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` are set per build with
+  `xcodebuild MARKETING_VERSION=<name> CURRENT_PROJECT_VERSION=<n>`. The release workflow sets all of
+  them from its `version_name` and `build_number` inputs.
 - **Artwork and listings.** The app icon and launch screen were replaced in companionintelligence/CI-Planning#644 and
   companionintelligence/CI-Planning#651. Both stores still need screenshots, descriptions, a support
   URL, a **privacy policy URL**, content ratings, and the privacy disclosures (Apple's App Privacy
   answers and Google's Data safety form). The drafts are in `docs/mobile-store/`. `Info.plist` declares `ITSAppUsesNonExemptEncryption`
   as `false` (the app's only cryptography is the operating system's TLS) and the app target carries a
-  `PrivacyInfo.xcprivacy` that declares nothing collected and no required-reason APIs, checked by
-  scanning the built binaries; both are the owner's to confirm before the first upload, and the
-  manifest needs a new entry whenever a plugin brings one of those APIs.
+  `PrivacyInfo.xcprivacy` that declares no tracking, nothing collected and one required-reason API
+  (file timestamps, reason `C617.1`, for the Filesystem plugin), as `client/src/mobile-shell.test.ts`
+  checks; both are the owner's to confirm before the first upload, and the manifest needs a new entry
+  whenever a plugin brings another of those APIs.
 - **Legal pages.** The privacy policy is a draft in `docs/mobile-store/` and is not published. The repo has no
   terms of use, support page or data-deletion statement yet, and both stores need public URLs. The
   policy must cover crash reports from the released server images (Sentry, when the CI secret is set);

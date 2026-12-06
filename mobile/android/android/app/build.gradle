@@ -23,7 +23,8 @@ android {
     }
     signingConfigs {
         release {
-            // Present only in the manual release workflow. Never check a keystore into git.
+            // For a signed local build; the release workflow builds unsigned and signs afterwards
+            // (scripts/ci/android-sign.sh). Never check a keystore into git.
             def keystorePath = System.getenv('PLANNING_ANDROID_KEYSTORE_FILE')
             if (keystorePath) {
                 storeFile file(keystorePath)
