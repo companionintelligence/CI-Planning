@@ -47,14 +47,14 @@ Planning already has separate manual, credential-free build workflows:
 - `.github/workflows/desktop-build.yml`: Tauri bundles for macOS, Windows, and Linux; verifies checksums and smoke-starts the Linux AppImage.
 - `.github/workflows/ci.yml`: typecheck, build, unit and integration job, currently manual by repository policy.
 
-This matches the Hub/Memory **build lane** model: manual dispatch, unsigned artifacts, and no store publication from the build workflow. Planning now also has a separate manual `mobile-release.yml` preparation lane. It requires a successful unsigned build for the same commit and production environment signing secrets, then uploads a signed AAB and/or IPA for the release manager. It does not submit to either store. Memory also has a desktop release workflow; Planning's desktop distribution signing and notarization remain to be added. Keep the unsigned build lane independent and cheap.
+This matches the Hub/Memory **build lane** model: manual dispatch, unsigned artifacts, and no store publication from the build workflow. Planning also has two separate manual release workflows. `mobile-release.yml` is an unsigned dry run unless `sign` is ticked; a signed run needs a successful `mobile-build.yml` run for the same commit and the signing secrets of the protected `production` environment, and produces a signed AAB, APK and/or IPA for the release manager. It sends a build to TestFlight only with `upload_to_testflight`, and it does not submit to either store. `desktop-release.yml` is the desktop lane: an unsigned dry run unless `sign` is ticked, and then it signs and notarizes the macOS bundles, signs the Windows installers and signs the Linux checksums. Both are still to be exercised with real signing secrets. Keep the unsigned build lane independent and cheap.
 
 ## Recommended implementation order
 
 1. Verify the Portal device registration and account organization membership with an authenticated sign-in on the current tailnet host.
 2. Replace Tauri's custom-scheme Portal handoff with the ADR's loopback `127.0.0.1` callback and OS keychain storage. Keep the external browser, PKCE/state, and single-use handoff.
 3. Build and exercise signed native artifacts on macOS, Windows, iOS, and Android, including a cold-start deep link and a cancelled connector flow.
-4. Configure and exercise the protected mobile signing environment, then add a separate Tauri signing and notarization lane if desktop distribution is in scope.
+4. Configure and exercise the protected `production` signing environment with `mobile-release.yml` and `desktop-release.yml`, which run as unsigned dry runs until `sign` is ticked.
 5. Integrate Companion Capture only via an optional, documented service contract, sharing the task review/ingestion pipeline and retaining task creation when the sidecar is offline.
 
 ## Sources reviewed

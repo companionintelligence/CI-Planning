@@ -13,22 +13,9 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/lib.sh"
 
-BUNDLETOOL_VERSION=1.18.3
-BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
-
 [ "$#" -gt 0 ] || die "usage: check-android-16kb.sh <file.apk|file.aab>..."
 work="$(new_tempdir)"
 trap 'rm -rf "$work"' EXIT
-
-bundletool() {
-  if [ ! -f "$work/bundletool.jar" ]; then
-    curl -fsSL --retry 3 -o "$work/download.jar" \
-      "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
-    echo "$BUNDLETOOL_SHA256  $work/download.jar" | sha256sum -c - >&2 || die "bundletool checksum mismatch"
-    mv "$work/download.jar" "$work/bundletool.jar"
-  fi
-  java -jar "$work/bundletool.jar" "$@"
-}
 
 for file in "$@"; do
   [ -s "$file" ] || die "Missing or empty: $file"

@@ -23,4 +23,5 @@ xcodebuild -version
 sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
 [ "${sdk%%.*}" -ge 26 ] || die "App Store uploads need the iOS 26 SDK or newer; this Xcode has $sdk"
 echo "iOS SDK $sdk"
-echo "Built with $(xcodebuild -version | head -n 1), iOS SDK $sdk." >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+# A selection, not a build: the steps that archive and sign report their own outcome.
+echo "Selected $(xcodebuild -version | head -n 1), iOS SDK $sdk." >>"${GITHUB_STEP_SUMMARY:-/dev/null}"

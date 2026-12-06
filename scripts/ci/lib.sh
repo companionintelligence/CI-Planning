@@ -53,6 +53,26 @@ android_build_tools() {
   echo "$root/build-tools/$newest"
 }
 
+# Runs bundletool at a pinned version. The jar is downloaded once per job, into
+# $BUNDLETOOL_DIR (default: a folder under the runner's temporary directory), and its SHA-256 is
+# checked before it is kept. Needs curl, sha256sum and java.
+#   bundletool dump manifest --bundle=<file.aab> --xpath=<expression>
+BUNDLETOOL_VERSION=1.18.3
+BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+bundletool() {
+  local dir jar
+  dir="${BUNDLETOOL_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/bundletool-$BUNDLETOOL_VERSION}"
+  jar="$dir/bundletool.jar"
+  if [ ! -f "$jar" ]; then
+    mkdir -p "$dir"
+    curl -fsSL --retry 3 -o "$dir/download.jar" \
+      "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+    echo "$BUNDLETOOL_SHA256  $dir/download.jar" | sha256sum -c - >&2 || die "bundletool checksum mismatch"
+    mv "$dir/download.jar" "$jar"
+  fi
+  java -jar "$jar" "$@"
+}
+
 # The options file for `xcodebuild -exportArchive` with manual App Store signing.
 #   export_options <export|upload> <team id> <provisioning profile UUID>
 export_options() {

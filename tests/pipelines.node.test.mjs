@@ -190,6 +190,7 @@ describe('mobile-release-plan.sh', () => {
     ok(w.run('mobile-release-plan.sh', [], inputs));
     assert.equal(w.read('GITHUB_OUTPUT'), 'version=4.3.0\nnumber=7\nandroid=true\nios=true\nsign=false\ntestflight=false\n');
     assert.doesNotMatch(w.calls(), /^gh /m);
+    assert.match(w.read('GITHUB_STEP_SUMMARY'), /Mode: dry run: unsigned artifacts only/);
   });
 
   it('signs only after a successful mobile build of the commit', (t) => {
@@ -199,6 +200,9 @@ describe('mobile-release-plan.sh', () => {
     ok(w.run('mobile-release-plan.sh', [], { ...inputs, SIGN: 'true', PLATFORM: 'ios', UPLOAD_TESTFLIGHT: 'true', GREEN_RUNS: '1' }));
     assert.match(w.calls(), /^gh run list --workflow mobile-build\.yml --commit abc --status success/m);
     assert.match(w.read('GITHUB_OUTPUT'), /^testflight=true$/m);
+    // The plan job runs before any signing job: it says what was asked for, never that it was done.
+    assert.match(w.read('GITHUB_STEP_SUMMARY'), /Mode: signing requested; the signing jobs report what was signed\./);
+    assert.doesNotMatch(w.read('GITHUB_STEP_SUMMARY'), /signed with/);
   });
 
   for (const [name, change] of [
@@ -321,13 +325,34 @@ describe('verify-android-release.sh', () => {
   function release(t, { badging = "package: name='x' versionCode='7' versionName='4.3.0' platformBuildVersionName='16' platformBuildVersionCode='36'\\ntargetSdkVersion:'36'", index = true } = {}) {
     const w = world(t);
     w.stub('aapt2', `printf "${badging}\\n"`, w.buildTools());
+    // The pinned bundletool: curl fetches the jar, and `java -jar` answers `dump manifest --xpath`
+    // for the app bundle from the AAB_* values, which a test can change.
+    w.stub('curl', 'while [ "$1" != "-o" ]; do shift; done; echo jar >"$2"');
+    w.stub('sha256sum', 'cat >/dev/null');
+    w.stub('java', [
+      '[ -z "${AAB_UNREADABLE:-}" ] || { echo "bundletool: could not read the bundle" >&2; exit 1; }',
+      'xpath=""',
+      'for arg in "$@"; do case "$arg" in --xpath=*) xpath="${arg#--xpath=}";; esac; done',
+      'case "$xpath" in',
+      '  /manifest/uses-sdk/@android:targetSdkVersion) echo "$AAB_TARGET";;',
+      '  /manifest/@android:versionName) echo "$AAB_NAME";;',
+      '  /manifest/@android:versionCode) echo "$AAB_CODE";;',
+      '  *) echo "unexpected xpath $xpath" >&2; exit 2;;',
+      'esac',
+    ].join('\n'));
     const apk = w.file('a.apk', zip(index ? [['assets/public/index.html', Buffer.from('x')]] : [['classes.dex', Buffer.from('x')]]));
     const aab = w.file('a.aab', zip([['base/assets/public/index.html', Buffer.from('x')]]));
-    return { w, run: (env = {}) => w.run('verify-android-release.sh', [apk, aab], { ANDROID_HOME: w.sdk, ...env }) };
+    const bundle = { AAB_TARGET: '36', AAB_NAME: '4.3.0', AAB_CODE: '7' };
+    return { w, run: (env = {}) => w.run('verify-android-release.sh', [apk, aab], { ANDROID_HOME: w.sdk, ...bundle, ...env }) };
   }
 
   it('passes a release with the web bundle, API 36 and the asked-for version', (t) => {
-    ok(release(t).run({ EXPECTED_VERSION_NAME: '4.3.0', EXPECTED_VERSION_CODE: '7' }));
+    const { w, run } = release(t);
+    ok(run({ EXPECTED_VERSION_NAME: '4.3.0', EXPECTED_VERSION_CODE: '7' }));
+    // The app bundle is read from its own manifest, with the pinned bundletool.
+    assert.match(w.calls(), /^curl .*bundletool-all-1\.18\.3\.jar/m);
+    assert.match(w.calls(), /^java -jar .*bundletool\.jar dump manifest --bundle=.*a\.aab --xpath=\/manifest\/uses-sdk\/@android:targetSdkVersion$/m);
+    assert.match(w.calls(), /^java -jar .*bundletool\.jar dump manifest --bundle=.*a\.aab --xpath=\/manifest\/@android:versionCode$/m);
   });
 
   it('refuses a missing web bundle, an old target API or another version', (t) => {
@@ -335,6 +360,21 @@ describe('verify-android-release.sh', () => {
     fails(release(t, { badging: "package: name='x' versionCode='7' versionName='4.3.0'\\ntargetSdkVersion:'35'" }).run(), /target API 36/);
     fails(release(t).run({ EXPECTED_VERSION_CODE: '8' }), /version code 7, not 8/);
     fails(release(t).run({ EXPECTED_VERSION_NAME: '4.4.0' }), /version 4\.3\.0, not 4\.4\.0/);
+  });
+
+  it('refuses an app bundle with an older target API or another version than the APK', (t) => {
+    fails(release(t).run({ AAB_TARGET: '35' }), /target API 36 or newer; the app bundle targets 35/);
+    fails(release(t).run({ AAB_CODE: '6', EXPECTED_VERSION_CODE: '7' }), /The app bundle has version code 6, not 7/);
+    fails(release(t).run({ AAB_NAME: '4.2.0', EXPECTED_VERSION_NAME: '4.3.0' }), /The app bundle is version 4\.2\.0, not 4\.3\.0/);
+    // Without an asked-for version, the two files must still agree.
+    fails(release(t).run({ AAB_CODE: '6' }), /The APK is version 4\.3\.0 \(7\) but the app bundle is version 4\.3\.0 \(6\)/);
+    fails(release(t).run({ AAB_NAME: '4.2.0' }), /app bundle is version 4\.2\.0 \(7\)/);
+  });
+
+  it('refuses an app bundle whose manifest cannot be read', (t) => {
+    fails(release(t).run({ AAB_UNREADABLE: '1' }), /bundletool could not read \/manifest\/uses-sdk\/@android:targetSdkVersion/);
+    fails(release(t).run({ AAB_TARGET: '' }), /the app bundle targets nothing readable/);
+    fails(release(t).run({ AAB_TARGET: 'none' }), /the app bundle targets none/);
   });
 });
 
@@ -399,6 +439,9 @@ describe('select-xcode.sh', () => {
     mkdirSync(join(w.dir, 'apps', 'Xcode_26.2.app', 'Contents', 'Developer'), { recursive: true });
     ok(w.run('select-xcode.sh', [], { XCODE_VERSION: '26.2', XCODE_APPS_DIR: join(w.dir, 'apps') }));
     assert.match(w.read('GITHUB_ENV'), /^DEVELOPER_DIR=.*Xcode_26\.2\.app\/Contents\/Developer$/m);
+    // Selecting an Xcode is not a build: nothing has been archived when the summary is written.
+    assert.match(w.read('GITHUB_STEP_SUMMARY'), /^Selected Xcode 26\.2, iOS SDK 26\.2\.$/m);
+    assert.doesNotMatch(w.read('GITHUB_STEP_SUMMARY'), /Built with/);
   });
 
   it('refuses a missing Xcode, a malformed version or an SDK older than 26', (t) => {

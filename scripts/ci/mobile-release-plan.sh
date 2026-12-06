@@ -56,7 +56,8 @@ fi
 } >>"${GITHUB_OUTPUT:?GITHUB_OUTPUT is not set}"
 
 if [ "$sign" = true ]; then
-  mode="signed with the production secrets"
+  # Only a plan: the signing jobs report what they signed, and may be refused or fail.
+  mode="signing requested; the signing jobs report what was signed"
 else
   mode="dry run: unsigned artifacts only, which no store accepts"
 fi
